@@ -16,17 +16,51 @@ and expand it.
    wants; second because its rules are larger.
 3. Later: computer opponents, more TripleA maps, owner mods, App Store wrapper.
 
+## Players and online play
+
+- 2 to 5 people per game; nations nobody takes are played by the computer.
+- Turn-based and asynchronous: you move when it's your turn and get a
+  notification. Join by invite link with a display name (default; sign-in
+  method open to change).
+- Defender choices never pause the attacker's turn: each player sets a standing
+  loss order (and sub-submerge choice) that the battle uses automatically.
+- Slow turns: reminder notifications, then optionally the AI plays the turn
+  after a deadline. Whether the AI takes over, and the deadline, are per-game
+  settings the creator picks.
+- The server runs the same rules engine to check every move (no cheating by
+  editing the app).
+
+## Platform
+
+- Portrait iPhone first: map on top, actions in a bottom panel.
+- TypeScript + Vite + Vitest, as in `smite`. Backend: Cloudflare Worker + D1,
+  as in RPS+.
+- Art: each map's own TripleA artwork and TripleA's unit images (default).
+
 ## Rules
 
 Exact TripleA rules are the starting point. A streamlined variant (shorter,
 phone-sized turns) is defined together with the owner, rule by rule, and kept
-as a named option.
+as a named option. The auto-defend rule above is the first named variant
+(`auto-defend`).
+
+## Computer opponent
+
+Basic first: sensible purchases, attacks it expects to win, holds capitals.
+Beatable. TripleA's stronger AI may be ported later.
 
 ## Open questions
 
 Tracked on `docs/work/BOARD.md` under `foundations`.
 
 ## Decisions log
+
+- 2026-11-30: Backend Cloudflare Worker + D1 (owner: "you choose"). Same
+  tooling as RPS+, and a Worker can run the TypeScript engine to validate moves.
+- 2026-11-30: 2–5 players, AI plays the rest, so a basic AI is in Phase 1.
+- 2026-11-30: Defender casualties chosen automatically from standing settings.
+- 2026-11-30: Stalled turns: nudges, then AI takeover if the creator turned it on.
+- 2026-11-30: Portrait. AI strength: basic first.
 
 - 2026-11-30: Rebuild touch-first in TypeScript instead of running the Java
   client in the browser. Tested the CheerpJ port on the owner's Mac: no game
