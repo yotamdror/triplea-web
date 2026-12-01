@@ -8,6 +8,9 @@ export interface Unit {
   type: string;
   owner: string;
   hits?: number; // damage taken (two-hit battleships)
+  moved?: number; // movement used this turn
+  inCombat?: boolean; // fought a battle this turn (land and sea units can't move again)
+  cameFrom?: string; // where it attacked from this turn (for retreats)
 }
 
 export interface UnitStack {
@@ -31,7 +34,12 @@ export interface GameState {
     conquered: string[]; // territories taken this turn (can't produce until next turn)
     produced: Record<string, number>; // producer territory -> units placed from it (non-construction)
     placedFactories: string[]; // territories that got a new factory this turn
+    blitzed: string[]; // conquered by blitzing through (can be moved through again)
   };
+  /** Rounds fought so far in battles still going (territory -> round). */
+  battleRounds: Record<string, number>;
+  /** The most recent battle round, for the battle screen. */
+  lastBattle?: import("./battle").RoundReport;
   seed: number; // RNG state for dice (battles, research)
   log: string[]; // short human-readable history, newest last
 }
@@ -62,7 +70,8 @@ export function initialState(mapId: string, game: GameDef, seed = 1): GameState 
     resources,
     nextUnitId,
     toPlace: {},
-    turn: { conquered: [], produced: {}, placedFactories: [] },
+    turn: { conquered: [], produced: {}, placedFactories: [], blitzed: [] },
+    battleRounds: {},
     seed,
     log: [],
   };

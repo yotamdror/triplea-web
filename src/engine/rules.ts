@@ -17,6 +17,7 @@ export interface Rules {
   neighbours: Map<string, string[]>;
   capitals: Map<string, string[]>; // player -> capital territories
   unitOrder: Map<string, number>;
+  canals: { name: string; seaZones: string[]; landTerritories: string[] }[];
   allied(a: string | undefined, b: string | undefined): boolean;
   buyOptions(player: string): BuyOption[];
   isFactory(unit: string): boolean;
@@ -47,6 +48,13 @@ export function rulesFor(def: GameDef): Rules {
     if (t.capitalOf) capitals.set(t.capitalOf, [...(capitals.get(t.capitalOf) ?? []), t.name]);
   }
   const opt = (u: string) => units.get(u)?.options ?? {};
+  const canalMap = new Map<string, { name: string; seaZones: string[]; landTerritories: string[] }>();
+  for (const a of def.attachments) {
+    if (!a.name.startsWith("canalAttachment")) continue;
+    const c = canalMap.get(a.options.canalName) ?? { name: a.options.canalName, seaZones: [], landTerritories: a.options.landTerritories.split(":") };
+    c.seaZones.push(a.attachTo);
+    canalMap.set(c.name, c);
+  }
 
   const rules: Rules = {
     def,
@@ -55,6 +63,7 @@ export function rulesFor(def: GameDef): Rules {
     neighbours,
     capitals,
     unitOrder: new Map(def.unitTypes.map((u, i) => [u, i])),
+    canals: [...canalMap.values()],
     allied: (a, b) => !!a && !!b && (a === b || (def.alliances[a] !== undefined && def.alliances[a] === def.alliances[b])),
     buyOptions(player) {
       const frontier = def.productionFrontiers[def.playerProduction[player] ?? ""] ?? [];

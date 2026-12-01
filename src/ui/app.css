@@ -172,3 +172,35 @@ html, body {
 }
 #loading.gone { opacity: 0; pointer-events: none; }
 #loading p { color: var(--dim); margin: 0; }
+
+/* Battle sheet */
+.bSides { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; margin-top: 4px; }
+.bSide h3 { margin: 0 0 6px; font-size: 13px; color: var(--dim); font-weight: 650; display: flex; align-items: center; gap: 6px; }
+.bSide h3 img { width: 21px; height: 14px; object-fit: cover; border-radius: 2px; }
+.bSide.def { text-align: right; }
+.bSide.def h3 { justify-content: flex-end; }
+.bUnits { display: flex; flex-wrap: wrap; gap: 4px; }
+.bSide.def .bUnits { justify-content: flex-end; }
+.bUnit { display: flex; align-items: center; gap: 1px; background: rgba(255,255,255,.06); border-radius: 9px; padding: 1px 7px 1px 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bUnit img { width: 32px; height: 32px; }
+.bUnit.hurt { box-shadow: inset 0 0 0 1.5px #e9a23b; }
+.vs { align-self: center; color: var(--dim); font-weight: 700; font-size: 13px; padding-top: 18px; }
+.bResult { margin: 14px 0 4px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.06); font-weight: 650; }
+.bResult.win { background: rgba(60, 150, 80, .28); }
+.bResult.loss { background: rgba(216, 38, 46, .25); }
+.dRow { margin: 10px 0 0; }
+.dRow .lbl { font-size: 12.5px; color: var(--dim); margin-bottom: 4px; }
+.dice { display: flex; flex-wrap: wrap; gap: 4px; }
+.die {
+  width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; font-weight: 800; font-size: 15px;
+  background: #3a3f44; color: #c9ccd0; position: relative; font-variant-numeric: tabular-nums;
+}
+.die.hit { background: #d8262e; color: #fff; }
+.die small { position: absolute; right: 2px; bottom: 0; font-size: 9px; font-weight: 700; opacity: .75; }
+.lostLine { font-size: 13.5px; color: var(--dim); margin-top: 8px; }
+.lostLine b { color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) { .die { animation: roll .35s ease-out both; } }
+@keyframes roll { from { transform: rotate(-90deg) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.uchip.dim { opacity: .45; }
+.selRow { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 13.5px; color: var(--dim); }
+.linkBtn { font: inherit; font-size: 14px; font-weight: 650; color: var(--ink); background: none; border: 0; padding: 10px 4px; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

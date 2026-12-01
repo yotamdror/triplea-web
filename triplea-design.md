@@ -59,6 +59,13 @@ Tracked on `docs/work/BOARD.md` under `foundations`.
 
 ## Decisions log
 
+- 2026-12-01: Battles resolve a round per tap (or "To the end"), with a dice
+  screen. Casualties are automatic for both sides for now: damage a
+  battleship first, then cheapest first. Letting the attacker pick their own
+  losses is a planned follow-up. No undo past a dice roll (as TripleA).
+  Moving: tap your territory, tap unit chips (tap again for one fewer), then
+  tap a yellow (move) or red (attack) territory.
+
 - 2026-12-01: Turn UI: phase chips, a one-line hint and Undo + one primary
   action in the dock. Buying is a sheet with steppers; placing is pick a unit
   in the tray, the map zooms to valid territories, tap to place one. Hot-seat

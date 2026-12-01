@@ -5,10 +5,15 @@
 import type { GameDef, Step } from "../model/game";
 import type { GameState, Unit } from "./state";
 import { rulesFor, type Rules } from "./rules";
+import { canLandAt, destinations, domainOf } from "./movement";
+import { combatants, fightRound, pendingBattles } from "./battle";
 
 export type Move =
   | { kind: "buy"; items: Record<string, number> } // production rule -> count
   | { kind: "place"; territory: string; unit: string; count?: number }
+  | { kind: "move"; from: string; unitIds: number[]; to: string }
+  | { kind: "fight"; territory: string } // one round
+  | { kind: "retreat"; territory: string }
   | { kind: "endStep" };
 
 export class RuleError extends Error {}
@@ -72,8 +77,75 @@ export function applyMove(def: GameDef, state: GameState, move: Move): GameState
       return s;
     }
 
+    case "move": {
+      if (step.delegate !== "move") throw new RuleError("You can only move units in the Attack or Move phase.");
+      const combat = !/noncombat/i.test(step.name);
+      const here = s.units[move.from] ?? [];
+      const ids = new Set(move.unitIds);
+      const units = here.filter((u) => ids.has(u.id));
+      if (units.length !== ids.size || !units.length) throw new RuleError("Those units aren't there.");
+      if (units.some((u) => u.owner !== player)) throw new RuleError("You can only move your own units.");
+      const dest = destinations(rules, s, player, move.from, units, combat).find((d) => d.to === move.to);
+      if (!dest) throw new RuleError(`Those units can't reach ${move.to}${combat ? "" : " outside combat"}.`);
+      s.units[move.from] = here.filter((u) => !ids.has(u.id));
+      // Blitzing through empty enemy land takes it on the way.
+      for (const t of dest.route.slice(0, -1)) {
+        if (!rules.territories.get(t)?.water && s.owners[t] && !rules.allied(s.owners[t], player)) {
+          conquer(rules, s, t, player);
+          s.turn.blitzed.push(t);
+        }
+      }
+      for (const u of units) {
+        u.moved = (u.moved ?? 0) + (dest.airRoute && rules.isAir(u.type) ? dest.airRoute.length : dest.route.length);
+        if (combat && dest.kind === "attack") u.cameFrom = dest.route.length > 1 ? dest.route[dest.route.length - 2] : move.from;
+      }
+      const list = (s.units[move.to] ??= []);
+      list.push(...units);
+      list.sort((a, b) => (rules.unitOrder.get(a.type) ?? 0) - (rules.unitOrder.get(b.type) ?? 0));
+      if (dest.kind === "capture") conquer(rules, s, move.to, player);
+      return s;
+    }
+
+    case "fight": {
+      if (step.delegate !== "battle") throw new RuleError("Battles are fought in the Battles phase.");
+      if (!pendingBattles(rules, s, player).includes(move.territory)) throw new RuleError(`No battle in ${move.territory}.`);
+      const report = fightRound(rules, s, move.territory, player);
+      s.lastBattle = report;
+      if (report.result === "attackerWon") {
+        const { attackers } = combatants(rules, s, move.territory, player);
+        const ti = rules.territories.get(move.territory)!;
+        // Only land units take territory; planes alone can't.
+        if (!ti.water && attackers.some((u) => domainOf(rules, u.type) === "land")) conquer(rules, s, move.territory, player);
+        s.log.push(`${player} won the battle in ${move.territory}.`);
+      } else if (report.result === "defenderWon") {
+        s.log.push(`${player} lost the battle in ${move.territory}.`);
+      }
+      return s;
+    }
+
+    case "retreat": {
+      if (step.delegate !== "battle") throw new RuleError("You can only retreat during a battle.");
+      if (!s.battleRounds[move.territory]) throw new RuleError("Retreat after fighting at least one round.");
+      const { attackers } = combatants(rules, s, move.territory, player);
+      const back = mostCommon(attackers.filter((u) => !rules.isAir(u.type)).map((u) => u.cameFrom).filter(Boolean) as string[]);
+      const ids = new Set(attackers.map((u) => u.id));
+      s.units[move.territory] = (s.units[move.territory] ?? []).filter((u) => !ids.has(u.id));
+      for (const u of attackers) {
+        const to = rules.isAir(u.type) ? u.cameFrom ?? back : back ?? u.cameFrom;
+        if (!to) continue;
+        (s.units[to] ??= []).push(u);
+      }
+      delete s.battleRounds[move.territory];
+      s.lastBattle = { territory: move.territory, round: 0, dice: [], attackerLost: [], defenderLost: [], damaged: [], result: "retreated" };
+      s.log.push(`${player} retreated from ${move.territory}.`);
+      return s;
+    }
+
     case "endStep": {
       if (!INTERACTIVE.has(step.delegate)) throw new RuleError("Nothing to end.");
+      if (step.delegate === "battle" && pendingBattles(rules, s, player).length)
+        throw new RuleError("Fight or retreat from every battle first.");
+      if (step.delegate === "move" && /noncombat/i.test(step.name)) removeStrandedAir(rules, s, player);
       if (step.delegate === "place") {
         // TripleA: units bought but not placed are lost.
         const left = Object.entries(s.toPlace[player] ?? {}).filter(([, n]) => n > 0);
@@ -110,7 +182,73 @@ function collectIncome(rules: Rules, s: GameState, player: string) {
     s.resources[player].PUs = (s.resources[player].PUs ?? 0) + add;
     s.log.push(`${player} collect ${add} PUs; they have ${s.resources[player].PUs}.`);
   }
-  s.turn = { conquered: [], produced: {}, placedFactories: [] };
+  s.turn = { conquered: [], produced: {}, placedFactories: [], blitzed: [] };
+  for (const list of Object.values(s.units))
+    for (const u of list) {
+      delete u.moved;
+      delete u.inCombat;
+      delete u.cameFrom;
+    }
+  delete s.lastBattle;
+}
+
+/**
+ * Takes a territory (TripleA BattleTracker.takeOver): an ally's original territory
+ * goes back to them if they hold their capital; capturing a capital takes the
+ * owner's PUs; factories and AA guns change hands.
+ */
+export function conquer(rules: Rules, s: GameState, t: string, player: string) {
+  const prev = s.owners[t];
+  const orig = rules.territories.get(t)?.originalOwner;
+  let newOwner = player;
+  if (orig && orig !== player && rules.allied(orig, player)) {
+    const caps = rules.capitals.get(orig) ?? [];
+    if (caps.some((c) => s.owners[c] === orig)) newOwner = orig;
+  }
+  if (prev && !rules.allied(prev, player) && (rules.capitals.get(prev) ?? []).includes(t)) {
+    const loot = s.resources[prev]?.PUs ?? 0;
+    s.resources[prev].PUs = 0;
+    s.resources[player].PUs = (s.resources[player].PUs ?? 0) + loot;
+    s.log.push(`${player} captured ${prev}' capital and took ${loot} PUs.`);
+  }
+  s.owners[t] = newOwner;
+  for (const u of s.units[t] ?? []) if (!rules.allied(u.owner, player)) u.owner = newOwner; // infrastructure
+  if (!s.turn.conquered.includes(t)) s.turn.conquered.push(t);
+  s.log.push(newOwner === player ? `${player} took ${t}.` : `${player} liberated ${t} for ${newOwner}.`);
+}
+
+/** End of non-combat move: planes with nowhere to land are lost (TripleA removeAirThatCantLand). */
+function removeStrandedAir(rules: Rules, s: GameState, player: string) {
+  for (const [t, list] of Object.entries(s.units)) {
+    const planes = list.filter((u) => u.owner === player && rules.isAir(u.type));
+    if (!planes.length) continue;
+    const water = rules.territories.get(t)?.water;
+    let lost: typeof planes = [];
+    if (!water) {
+      if (!canLandAt(rules, s, t, player, 0)) lost = planes;
+    } else {
+      // Carriers in this sea zone hold planes up to their capacity; the rest are lost.
+      const others = list.filter((u) => !(u.owner === player && rules.isAir(u.type)));
+      let room = others.filter((u) => rules.allied(u.owner, player)).reduce((a, u) => a + rules.carrierCapacity(u.type), 0)
+        - others.filter((u) => rules.allied(u.owner, player)).reduce((a, u) => a + rules.carrierCost(u.type), 0);
+      for (const p of planes) {
+        const c = rules.carrierCost(p.type);
+        if (c && room >= c) room -= c;
+        else lost.push(p);
+      }
+    }
+    if (lost.length) {
+      const ids = new Set(lost.map((u) => u.id));
+      s.units[t] = list.filter((u) => !ids.has(u.id));
+      s.log.push(`${player} lost ${lost.length} plane${lost.length > 1 ? "s" : ""} with nowhere to land near ${t}.`);
+    }
+  }
+}
+
+function mostCommon(xs: string[]): string | undefined {
+  const c = new Map<string, number>();
+  for (const x of xs) c.set(x, (c.get(x) ?? 0) + 1);
+  return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 // ---------- placement (TripleA AbstractPlaceDelegate, WW2V2) ----------

@@ -33,6 +33,7 @@ export class MapView {
   private dirty = true;
   private selected: string | undefined;
   private highlights = new Set<string>();
+  private attackHighlights = new Set<string>();
   private paths = new Map<string, Path2D>();
   private bounds = new Map<string, [number, number, number, number]>();
   private landFirst: string[] = [];
@@ -104,8 +105,9 @@ export class MapView {
   }
 
   /** Territories to mark as valid targets (e.g. where the chosen unit can be placed). */
-  setHighlights(list: Iterable<string>) {
+  setHighlights(list: Iterable<string>, attack: Iterable<string> = []) {
     this.highlights = new Set(list);
+    this.attackHighlights = new Set(attack);
     this.dirty = true;
   }
 
@@ -248,18 +250,22 @@ export class MapView {
     const viewT = cam.y - 60, viewB = cam.y + this.h / cam.s + 60;
 
     // Valid targets: a light wash and a bright edge.
-    if (this.highlights.size) {
+    if (this.highlights.size || this.attackHighlights.size) {
       ctx.save();
       ctx.lineJoin = "round";
-      for (const t of this.highlights) {
-        const p = this.paths.get(t);
-        if (!p) continue;
-        ctx.fillStyle = "rgba(255, 236, 140, 0.28)";
-        ctx.fill(p);
-        ctx.strokeStyle = "#ffe36e";
-        ctx.lineWidth = 3.5 / cam.s;
-        ctx.stroke(p);
-      }
+      const paint = (set: Set<string>, fill: string, edge: string) => {
+        for (const t of set) {
+          const p = this.paths.get(t);
+          if (!p) continue;
+          ctx.fillStyle = fill;
+          ctx.fill(p);
+          ctx.strokeStyle = edge;
+          ctx.lineWidth = 3.5 / cam.s;
+          ctx.stroke(p);
+        }
+      };
+      paint(this.highlights, "rgba(255, 236, 140, 0.28)", "#ffe36e");
+      paint(this.attackHighlights, "rgba(255, 70, 60, 0.30)", "#ff5a4e");
       ctx.restore();
     }
 

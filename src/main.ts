@@ -3,6 +3,8 @@ import { initialState, stacksOf, type GameState } from "./engine/state";
 import { rulesFor } from "./engine/rules";
 import { applyMove, currentPlayer, currentStep, placeableTerritories, placementPlan, RuleError, type Move } from "./engine/moves";
 import { MapView } from "./render/mapView";
+import { destinations, movementLeft, type Destination } from "./engine/movement";
+import { combatants, pendingBattles } from "./engine/battle";
 import { turnPhases } from "./ui/phases";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -31,6 +33,28 @@ async function main() {
   let history: GameState[] = []; // this nation's turn, for Undo
   let placing: string | undefined; // unit type chosen in the tray
   let selected: string | undefined;
+  // Moving: units picked in `moveFrom`, and where they can go.
+  let moveFrom: string | undefined;
+  let moveSel = new Set<number>();
+  let moveDests: Destination[] = [];
+  const isCombatMove = () => currentStep(def, state).delegate === "move" && !/noncombat/i.test(currentStep(def, state).name);
+  function clearMove() {
+    moveFrom = undefined;
+    moveSel = new Set();
+    moveDests = [];
+  }
+  function movableIn(t: string) {
+    const player = currentPlayer(def, state);
+    const combat = isCombatMove();
+    return (state.units[t] ?? []).filter(
+      (u) => u.owner === player && movementLeft(rules, u) > 0 && destinations(rules, state, player!, t, [u], combat).length > 0
+    );
+  }
+  function refreshDests() {
+    const player = currentPlayer(def, state)!;
+    const units = (state.units[moveFrom ?? ""] ?? []).filter((u) => moveSel.has(u.id));
+    moveDests = moveFrom && units.length ? destinations(rules, state, player, moveFrom, units, isCombatMove()) : [];
+  }
 
   function load(): GameState | undefined {
     try {
@@ -62,7 +86,10 @@ async function main() {
         showHandoff(before);
         return true;
       }
-      history.push(before);
+      // Dice are final: no undoing back past a battle round (as in TripleA).
+      if (move.kind === "fight" || move.kind === "retreat") history = [];
+      else history.push(before);
+      if (currentStep(def, before).name !== currentStep(def, state).name) clearMove();
       save();
       render();
       return true;
@@ -92,6 +119,27 @@ async function main() {
   });
 
   function onMapTap(t: string | undefined) {
+    if (moveSel.size && t && t !== moveFrom) {
+      const dest = moveDests.find((d) => d.to === t);
+      if (!dest) {
+        toast(moveDests.length ? `Those units can't reach ${t}.` : "Those units can't move together.", true);
+        view.select(moveFrom);
+        return;
+      }
+      const n = moveSel.size;
+      const from = moveFrom!;
+      if (act({ kind: "move", from, unitIds: [...moveSel], to: t })) {
+        clearMove();
+        select(undefined);
+        toast(`Moved ${n} unit${n > 1 ? "s" : ""} to ${t}${dest.kind === "attack" ? " · battle there" : dest.kind === "capture" ? " · taken" : ""}`);
+        render();
+      }
+      return;
+    }
+    if (currentStep(def, state).delegate === "battle" && t && pendingBattles(rules, state, currentPlayer(def, state)!).includes(t)) {
+      openBattle(t);
+      return;
+    }
     if (placing && t) {
       const unit = placing;
       const player = currentPlayer(def, state)!;
@@ -118,6 +166,10 @@ async function main() {
   function select(t: string | undefined) {
     selected = t;
     view.select(t);
+    if (t !== moveFrom) {
+      clearMove();
+      render();
+    }
     if (!t) {
       card.hidden = true;
       return;
@@ -158,19 +210,32 @@ async function main() {
         hint.innerHTML = `You have <b>${state.resources[player].PUs} PUs</b> to spend.`;
         primary.textContent = "Buy units";
         break;
-      case "move":
-        if (/noncombat/i.test(step.name)) {
-          hint.textContent = "Moving units arrives in the next update.";
-          primary.textContent = "Skip moves";
+      case "move": {
+        const combat = !/noncombat/i.test(step.name);
+        if (moveSel.size) {
+          const attack = moveDests.filter((d) => d.kind !== "move").map((d) => d.to);
+          view.setHighlights(moveDests.filter((d) => d.kind === "move").map((d) => d.to), attack);
+          hint.innerHTML = moveDests.length
+            ? `Tap where to send them${attack.length ? ` (<b>red</b> means attack)` : ""}.`
+            : "These units can't move together. Pick fewer.";
         } else {
-          hint.textContent = "Attacks arrive in the next update.";
-          primary.textContent = "Skip attacks";
+          hint.innerHTML = combat ? "Tap your units, then where to <b>attack</b> or move." : "Move units into place. Planes must land.";
+        }
+        primary.textContent = combat ? "Done attacking" : "Done moving";
+        break;
+      }
+      case "battle": {
+        const battles = pendingBattles(rules, state, player);
+        view.setHighlights([], battles);
+        if (battles.length) {
+          hint.innerHTML = `<b>${battles.length}</b> battle${battles.length > 1 ? "s" : ""} to fight.`;
+          primary.textContent = `Fight: ${battles[0]}`;
+        } else {
+          hint.textContent = "No battles left.";
+          primary.textContent = "Continue";
         }
         break;
-      case "battle":
-        hint.textContent = "No battles to fight.";
-        primary.textContent = "Continue";
-        break;
+      }
       case "place": {
         const total = pool.reduce((a, [, n]) => a + n, 0);
         if (total) {
@@ -212,6 +277,11 @@ async function main() {
   function renderCard(t: string) {
     const ti = rules.territories.get(t)!;
     const owner = state.owners[t];
+    const step = currentStep(def, state);
+    if (step.delegate === "move") {
+      const movable = movableIn(t);
+      if (movable.length) return renderMoveCard(t, movable);
+    }
     const stacks = stacksOf(state.units[t], rules.unitOrder);
     const flag = owner && !ti.water ? `<img src="${pack.base}flags/${encodeURIComponent(owner)}_small.png" alt="">` : "";
     const meta = ti.water
@@ -242,10 +312,142 @@ async function main() {
     }
   }
 
+  function renderMoveCard(t: string, movable: ReturnType<typeof movableIn>) {
+    const player = currentPlayer(def, state)!;
+    // Group movable units by type and movement left; a chip selects the whole group.
+    const groups = new Map<string, typeof movable>();
+    for (const u of movable) {
+      const k = `${u.type}|${movementLeft(rules, u)}`;
+      groups.set(k, [...(groups.get(k) ?? []), u]);
+    }
+    const chips = [...groups.entries()]
+      .map(([k, us]) => {
+        const sel = us.filter((u) => moveSel.has(u.id)).length;
+        const [type, left] = k.split("|");
+        return `<button class="uchip" type="button" data-k="${esc(k)}" aria-pressed="${sel > 0}" aria-label="${us.length} ${esc(unitName(type))}, ${left} moves left">
+          <img src="${pack.base}units/${encodeURIComponent(player)}/${encodeURIComponent(type)}.png" alt=""><b>${sel && sel < us.length ? `${sel}/` : ""}${us.length}</b></button>`;
+      })
+      .join("");
+    cardBody.innerHTML = `
+      <div class="cHead"><h2 class="cName">${esc(t)}</h2></div>
+      <div class="cMeta">Tap units to move. Tap a chip again to take one less.</div>
+      <div class="cUnits">${chips}</div>
+      <div class="selRow"><span>${moveSel.size ? `<b>${moveSel.size}</b> selected` : "Nothing selected"}</span>
+        <button class="linkBtn" type="button" id="selAll">${moveSel.size === movable.length ? "Clear" : "Select all"}</button></div>`;
+    for (const b of cardBody.querySelectorAll<HTMLButtonElement>(".uchip")) {
+      b.addEventListener("click", () => {
+        const us = groups.get(b.dataset.k!)!;
+        const sel = us.filter((u) => moveSel.has(u.id));
+        // Tap cycles: none -> all -> one less ... -> none.
+        if (!sel.length) us.forEach((u) => moveSel.add(u.id));
+        else moveSel.delete(sel[sel.length - 1].id);
+        afterSelect(t);
+      });
+    }
+    $("selAll").addEventListener("click", () => {
+      if (moveSel.size === movable.length) moveSel = new Set();
+      else movable.forEach((u) => moveSel.add(u.id));
+      afterSelect(t);
+    });
+  }
+  function afterSelect(t: string) {
+    moveFrom = moveSel.size ? t : undefined;
+    refreshDests();
+    renderCard(t);
+    render();
+    if (moveDests.length) requestAnimationFrame(() => view.fitTo([t, ...moveDests.map((d) => d.to)], card.offsetHeight + dock.offsetHeight + 16));
+  }
+
+  // ---------- battle sheet ----------
+  const battleEl = $("battle");
+  let battleAt: string | undefined;
+  function openBattle(t: string) {
+    battleAt = t;
+    const fresh = state.lastBattle?.territory !== t;
+    renderBattle(fresh);
+    openSheet(battleEl);
+  }
+  function renderBattle(fresh = false) {
+    const t = battleAt!;
+    const player = currentPlayer(def, state)!;
+    const { attackers, defenders } = combatants(rules, state, t, player);
+    const rep = !fresh && state.lastBattle?.territory === t ? state.lastBattle : undefined;
+    const over = !attackers.length || !defenders.length || rep?.result === "retreated";
+    const defOwner = rep?.defender ?? defenders[0]?.owner;
+    const side = (us: typeof attackers, cls: string, who: string | undefined) => {
+      const stacks = new Map<string, { n: number; hurt: boolean; owner: string }>();
+      for (const u of us) {
+        const k = `${u.owner}|${u.type}`;
+        const v = stacks.get(k) ?? { n: 0, hurt: false, owner: u.owner };
+        v.n++;
+        v.hurt ||= !!u.hits;
+        stacks.set(k, v);
+      }
+      return `<div class="bSide ${cls}"><h3>${who ? `<img src="${pack.base}flags/${encodeURIComponent(who)}_small.png" alt="">${esc(who)}` : "—"}</h3>
+        <div class="bUnits">${[...stacks.entries()].map(([k, v]) => `<span class="bUnit${v.hurt ? " hurt" : ""}"><img src="${pack.base}units/${encodeURIComponent(v.owner)}/${encodeURIComponent(k.split("|")[1])}.png" alt="${esc(unitName(k.split("|")[1]))}">${v.n}</span>`).join("") || '<span class="dim">none</span>'}</div></div>`;
+    };
+    const diceHtml = rep
+      ? rep.dice
+          .map(
+            (d) => `<div class="dRow"><div class="lbl">${d.side === "attacker" ? esc(player) : esc(defOwner ?? "Defender")} · ${esc(d.label)}</div>
+              <div class="dice">${d.rolls.map((r) => `<span class="die${r.hit ? " hit" : ""}" title="${esc(unitName(r.unit))} needs ${r.target}">${r.value}<small>${r.target}</small></span>`).join("")}</div></div>`
+          )
+          .join("") +
+        (rep.attackerLost.length || rep.defenderLost.length || rep.damaged.length
+          ? `<div class="lostLine">${rep.attackerLost.length ? `You lost <b>${esc(summary(rep.attackerLost))}</b>. ` : ""}${rep.defenderLost.length ? `They lost <b>${esc(summary(rep.defenderLost))}</b>. ` : ""}${rep.damaged.length ? `Damaged: ${esc(summary(rep.damaged))}.` : ""}</div>`
+          : `<div class="lostLine">No hits this round.</div>`)
+      : "";
+    let result = "";
+    if (over) {
+      const won = rep?.result === "attackerWon" || (!defenders.length && attackers.length);
+      result = rep?.result === "retreated"
+        ? `<div class="bResult">You retreated.</div>`
+        : won
+          ? `<div class="bResult win">You won${state.owners[t] && rules.allied(state.owners[t], player) && !rules.territories.get(t)?.water ? ` and hold ${esc(t)}` : ""}.</div>`
+          : `<div class="bResult loss">${attackers.length || defenders.length ? "The defenders held." : "Both sides were wiped out."}</div>`;
+    }
+    $("battleTitle").textContent = `Battle for ${t}`;
+    $("battleRound").textContent = rep && rep.round ? `Round ${rep.round}` : "";
+    $("battleBody").innerHTML = `<div class="bSides">${side(attackers, "att", player)}<div class="vs">vs</div>${side(defenders, "def", defOwner)}</div>${diceHtml}${result}`;
+    const roll = $<HTMLButtonElement>("battleRoll");
+    roll.textContent = over ? "Done" : rep ? "Next round" : "Roll";
+    $<HTMLButtonElement>("battleRetreat").hidden = over || !state.battleRounds[t];
+    $<HTMLButtonElement>("battleAuto").hidden = over;
+  }
+  function summary(types: string[]) {
+    const c = new Map<string, number>();
+    for (const t of types) c.set(t, (c.get(t) ?? 0) + 1);
+    return [...c.entries()].map(([t, n]) => plural(n, t)).join(", ");
+  }
+  $("battleRoll").addEventListener("click", () => {
+    const t = battleAt!;
+    if ($("battleRoll").textContent === "Done") {
+      closeSheets();
+      render();
+      return;
+    }
+    if (act({ kind: "fight", territory: t })) renderBattle();
+  });
+  $("battleAuto").addEventListener("click", () => {
+    const t = battleAt!;
+    let guard = 0;
+    while (pendingBattles(rules, state, currentPlayer(def, state)!).includes(t) && guard++ < 50) {
+      if (!act({ kind: "fight", territory: t })) break;
+    }
+    renderBattle();
+  });
+  $("battleRetreat").addEventListener("click", () => {
+    if (act({ kind: "retreat", territory: battleAt! })) renderBattle();
+  });
+
   // ---------- actions ----------
   primary.addEventListener("click", () => {
     const step = currentStep(def, state);
     if (step.delegate === "purchase") return openBuy();
+    if (step.delegate === "battle") {
+      const battles = pendingBattles(rules, state, step.player!);
+      if (battles.length) return openBattle(battles[0]);
+    }
     if (step.delegate === "place") {
       const player = step.player!;
       const left = Object.entries(state.toPlace[player] ?? {}).reduce((a, [, n]) => a + n, 0);
@@ -268,6 +470,8 @@ async function main() {
     const prev = history.pop();
     if (!prev) return;
     state = prev;
+    clearMove();
+    select(undefined);
     save();
     render();
     toast("Undone");
@@ -292,6 +496,7 @@ async function main() {
   function closeSheets() {
     scrim.hidden = true;
     buy.hidden = true;
+    $("battle").hidden = true;
     $("menu").hidden = true;
   }
   scrim.addEventListener("click", closeSheets);
@@ -370,7 +575,7 @@ async function main() {
     };
     $("handoffTitle").textContent = `${player} to play`;
     $("handoffSub").textContent = `Round ${state.round} · ${state.resources[player].PUs} PUs`;
-    const news = prev ? state.log.slice(prev.log.length) : [];
+    const news = prev ? state.log.slice(prev.log.length).slice(-6) : [];
     $("handoffLog").innerHTML = news.map((l) => `<li>${esc(l)}</li>`).join("");
     select(undefined);
     $("handoff").hidden = false;
