@@ -1,0 +1,22 @@
+{
+  "name": "triplea-web",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "convert": "node scripts/convert-map.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-xml-parser": "^5.12.1",
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

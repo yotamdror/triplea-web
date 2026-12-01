@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TripleA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d2124">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TripleA">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="/src/ui/app.css">
+</head>
+<body>
+<canvas id="map" aria-label="Map"></canvas>
+
+<header id="bar">
+  <div class="turn">
+    <img id="turnFlag" alt="" width="30" height="20">
+    <div>
+      <div id="turnName" class="strong">Loading…</div>
+      <div id="turnStep" class="dim"></div>
+    </div>
+  </div>
+  <div class="pus"><span id="turnPus">–</span><small>PUs</small></div>
+</header>
+
+<section id="sheet" aria-live="polite">
+  <button id="grab" type="button" aria-label="Expand details"><span></span></button>
+  <div id="sheetBody"></div>
+</section>
+
+<div id="loading">
+  <img src="logo.png" alt="" width="180" height="135">
+  <p id="loadMsg">Loading map…</p>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
