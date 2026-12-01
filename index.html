@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-  <script type="module" crossorigin src="./assets/index-D62acxwr.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DjR3IEsS.css">
+  <script type="module" crossorigin src="./assets/index-BCwV6R17.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CZdlWqE-.css">
 </head>
 <body>
 <canvas id="map" aria-label="Map"></canvas>
@@ -64,6 +64,19 @@
   <div class="actions">
     <button id="buyCancel" class="btn ghost" type="button">Back</button>
     <button id="buyConfirm" class="btn primary" type="button">Buy</button>
+  </div>
+</section>
+
+<section id="battle" class="sheet" role="dialog" aria-modal="true" aria-labelledby="battleTitle" hidden>
+  <header class="sheetHead">
+    <h2 id="battleTitle">Battle</h2>
+    <div id="battleRound" class="dim"></div>
+  </header>
+  <div class="sheetScroll" id="battleBody"></div>
+  <div class="actions">
+    <button id="battleRetreat" class="btn ghost" type="button">Retreat</button>
+    <button id="battleAuto" class="btn ghost" type="button">To the end</button>
+    <button id="battleRoll" class="btn primary" type="button">Roll</button>
   </div>
 </section>
 
