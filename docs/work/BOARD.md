@@ -6,7 +6,7 @@ Stages: ask, plan, build, fix, done, HOLD (same as RPS+ `docs/work/README.md`).
 
 | Item | Stage | Branch | Plan | Updated | Next step |
 |---|---|---|---|---|---|
-| phase1 | build 1/9 | `main` | [plan](../plans/2026-11-30-phase1-plan.md) | 2026-11-30 | Steps 1–2 (converter, touch map) under way; owner checks the map on his phone. |
+| phase1 | build 3/9 | `main` | [plan](../plans/2026-11-30-phase1-plan.md) | 2026-11-30 | Steps 1–2 live at https://yotamdror.github.io/triplea-web/ (map pack 1.9 MB; tested at 402 × 874 emulated: tap, pinch, pan, fling, no errors). Owner UAT on iPhone 17 pending. Next: step 3, engine core (purchase, place, income, end turn). |
 
 ## Done
 

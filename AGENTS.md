@@ -39,6 +39,9 @@ marks it `plan ✓`.
 - **Exact TripleA rules are the baseline.** Streamlined rules are opt-in
   variants, each named and logged in the design doc, never silent changes.
 - **Phone first.** Every action reachable by thumb; no hover, no right-click,
-  no tiny targets (44 pt minimum). Test at 390 × 844 before anything larger.
+  no tiny targets (44 pt minimum). The owner's acceptance device is an
+  **iPhone 17 (402 × 874 pt)**; test at that size before anything larger.
+- **Deploy:** `npm run build && bash scripts/deploy-pages.sh` publishes to
+  https://yotamdror.github.io/triplea-web/ (the Java port stays at `/java-port/`).
 - **Licence.** Code is GPL-3.0 like upstream. Map files keep their authors'
   licences; credit them in the app.
