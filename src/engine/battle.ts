@@ -148,16 +148,21 @@ function fire(rules: Rules, s: GameState, firers: Unit[], side: Unit[], who: "at
   let hits = 0;
   for (const u of firers) {
     const st = rules.units.get(u.type)!;
-    let target = who === "attacker" ? st.attack : st.defense;
+    const techs = s.techs?.[u.owner] ?? [];
+    let target = who === "attacker" ? st.attack + rules.attackBonus(u.type, techs) : st.defense + rules.defenseBonus(u.type, techs);
     if (who === "attacker" && support > 0 && opt(rules, u.type).artillerySupportable === "true") {
       target += 1;
       support--;
     }
     if (target <= 0) continue;
-    const v = rollDie(s);
-    const hit = v <= target;
-    roll.rolls.push({ unit: u.type, value: v, target, hit });
-    if (hit) hits++;
+    // Heavy bombers roll more than one die; each can hit (no LHTR).
+    const n = who === "attacker" ? rules.diceRolls(u.type, techs) : 1;
+    for (let i = 0; i < n; i++) {
+      const v = rollDie(s);
+      const hit = v <= target;
+      roll.rolls.push({ unit: u.type, value: v, target, hit });
+      if (hit) hits++;
+    }
   }
   if (roll.rolls.length) report.dice.push(roll);
   return hits;

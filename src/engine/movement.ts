@@ -45,8 +45,10 @@ export function assignTransports(rules: Rules, s: GameState, player: string, zon
   return out;
 }
 
-export function movementLeft(rules: Rules, u: Unit): number {
-  return Math.max(0, (rules.units.get(u.type)?.movement ?? 0) - (u.moved ?? 0));
+/** Movement left this turn; pass the state so tech bonuses (long-range aircraft) count. */
+export function movementLeft(rules: Rules, u: Unit, s?: GameState): number {
+  const bonus = s ? rules.movementBonus(u.type, s.techs?.[u.owner] ?? []) : 0;
+  return Math.max(0, (rules.units.get(u.type)?.movement ?? 0) + bonus - (u.moved ?? 0));
 }
 
 const isInfrastructure = (rules: Rules, type: string) => rules.isConstruction(type) || rules.units.get(type)?.options.isAA === "true";
@@ -170,7 +172,7 @@ export function destinations(rules: Rules, s: GameState, player: string, from: s
   }
   if (domains.size > 1) return []; // ships move on their own (no transports yet)
   const domain = [...domains][0];
-  const range = Math.min(...units.map((u) => movementLeft(rules, u)));
+  const range = Math.min(...units.map((u) => movementLeft(rules, u, s)));
   if (range <= 0) return [];
   if (combat && domain !== "air" && enemyUnitsIn(rules, s, from, player, false).length) return []; // committed to a battle
   if (!combat && units.some((u) => u.inCombat && domain !== "air")) return [];
@@ -210,7 +212,7 @@ export function destinations(rules: Rules, s: GameState, player: string, from: s
   // Planes must keep enough fuel to land (TripleA AirMovementValidator).
   if (domain === "air") {
     for (const [to, dest] of out) {
-      const fuel = Math.min(...units.map((u) => movementLeft(rules, u))) - dest.route.length;
+      const fuel = Math.min(...units.map((u) => movementLeft(rules, u, s))) - dest.route.length;
       const need = combat ? distanceToLanding(rules, s, to, player, fuel) : canLandAt(rules, s, to, player, carrierNeed(rules, units)) ? 0 : Infinity;
       if (need > fuel) out.delete(to);
     }

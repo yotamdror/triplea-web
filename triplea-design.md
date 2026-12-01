@@ -59,6 +59,10 @@ Tracked on `docs/work/BOARD.md` under `foundations`.
 
 ## Decisions log
 
+- 2026-12-01: Research follows TripleA's Revised model: pick one tech, buy
+  dice at 5 PUs, any 6 wins it. Rockets are listed but disabled until rocket
+  strikes are built.
+
 - 2026-12-01: App Store: GPL code, TripleA's map files and art conflict with
   Apple's store terms (VLC precedent). Stay a home-screen web app; an App
   Store version would need the TripleA team's permission or our own map,

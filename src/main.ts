@@ -8,7 +8,7 @@ import { combatants, pendingBattles } from "./engine/battle";
 import { turnPhases } from "./ui/phases";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SAVE_KEY = "triplea-web/revised/v2"; // bump when GameState changes shape
+const SAVE_KEY = "triplea-web/revised/v3"; // bump when GameState changes shape
 
 const UNIT_NAMES: Record<string, string> = { aaGun: "AA gun", armour: "Armour", factory: "Industrial complex" };
 const unitName = (t: string) => {
@@ -49,7 +49,7 @@ async function main() {
     return (state.units[t] ?? []).filter(
       (u) =>
         u.owner === player &&
-        (movementLeft(rules, u) > 0 || u.transportedBy !== undefined) &&
+        (movementLeft(rules, u, state) > 0 || u.transportedBy !== undefined) &&
         destinations(rules, state, player!, t, [u], combat).length > 0
     );
   }
@@ -210,8 +210,8 @@ async function main() {
 
     switch (step.delegate) {
       case "tech":
-        hint.textContent = "Research isn't in yet. Skip it for now.";
-        primary.textContent = "Skip research";
+        hint.innerHTML = `Roll for a new technology, or skip. <b>${rules.techCost(player)} PUs</b> a die.`;
+        primary.textContent = "Research";
         break;
       case "purchase":
         hint.innerHTML = `You have <b>${state.resources[player].PUs} PUs</b> to spend.`;
@@ -324,7 +324,7 @@ async function main() {
     // Group movable units by type and movement left; a chip selects the whole group.
     const groups = new Map<string, typeof movable>();
     for (const u of movable) {
-      const k = u.transportedBy !== undefined ? `${u.type}|cargo` : `${u.type}|${movementLeft(rules, u)}`;
+      const k = u.transportedBy !== undefined ? `${u.type}|cargo` : `${u.type}|${movementLeft(rules, u, state)}`;
       groups.set(k, [...(groups.get(k) ?? []), u]);
     }
     const chips = [...groups.entries()]
@@ -364,6 +364,89 @@ async function main() {
     render();
     if (moveDests.length) requestAnimationFrame(() => view.fitTo([t, ...moveDests.map((d) => d.to)], card.offsetHeight + dock.offsetHeight + 16));
   }
+
+  // ---------- research sheet ----------
+  const resEl = $("research");
+  let resTech: string | undefined;
+  let resDice = 1;
+  let resShowingResult = false;
+  function openResearch() {
+    resShowingResult = false;
+    resDice = 1;
+    const player = currentPlayer(def, state)!;
+    resTech = rules.techList.find((t) => t.available && !(state.techs?.[player] ?? []).includes(t.id))?.id;
+    renderResearch();
+    openSheet(resEl);
+  }
+  function renderResearch() {
+    const r = state.lastResearch;
+    if (resShowingResult && r) {
+      const t = rules.techList.find((x) => x.id === r.tech)!;
+      $("resPus").textContent = String(state.resources[r.player].PUs);
+      $("resBody").innerHTML = `
+        <p class="resNote">${esc(r.player)} rolled for <b>${esc(t.name.toLowerCase())}</b> (${r.cost} PUs). A 6 is a breakthrough.</p>
+        <div class="dice">${r.rolls.map((v) => `<span class="die${v === 6 ? " hit" : ""}">${v}</span>`).join("")}</div>
+        <div class="bResult ${r.success ? "win" : "loss"}">${r.success ? `Breakthrough: ${esc(t.name)}. ${esc(t.effect)}` : "No breakthrough this turn."}</div>`;
+      $("resSkip").hidden = true;
+      $("resRoll").textContent = "Continue";
+      return;
+    }
+    const player = currentPlayer(def, state)!;
+    const pus = state.resources[player].PUs ?? 0;
+    const cost = rules.techCost(player);
+    const maxDice = Math.max(0, Math.floor(pus / cost));
+    resDice = Math.min(Math.max(1, resDice), Math.max(1, maxDice));
+    const owned = state.techs?.[player] ?? [];
+    $("resPus").textContent = String(pus - resDice * cost);
+    $("resBody").innerHTML = `
+      <p class="resNote">Pick one technology and buy dice. Roll a 6 on any die and you have it for the rest of the game.</p>
+      ${rules.techList
+        .map((t) => {
+          const own = owned.includes(t.id);
+          return `<button class="tech" type="button" data-t="${t.id}" aria-pressed="${t.id === resTech}" ${own || !t.available ? "disabled" : ""}>
+            <span class="n">${esc(t.name)}</span><span class="tag${own ? " own" : ""}">${own ? "Owned" : t.available ? "" : "Soon"}</span><span class="e">${esc(t.effect)}</span></button>`;
+        })
+        .join("")}
+      <div class="diceRow"><span>Dice <span class="dim">(${cost} PUs each)</span></span>
+        <div class="stepper">
+          <button class="step" type="button" id="resLess" aria-label="One fewer die" ${resDice <= 1 ? "disabled" : ""}>−</button>
+          <output>${resDice}</output>
+          <button class="step" type="button" id="resMore" aria-label="One more die" ${resDice >= maxDice ? "disabled" : ""}>+</button>
+        </div></div>`;
+    $("resSkip").hidden = false;
+    const roll = $<HTMLButtonElement>("resRoll");
+    roll.textContent = maxDice ? `Roll ${resDice} for ${resDice * cost} PUs` : "Not enough PUs";
+    roll.disabled = !maxDice || !resTech;
+    for (const b of $("resBody").querySelectorAll<HTMLButtonElement>(".tech")) {
+      b.addEventListener("click", () => {
+        resTech = b.dataset.t;
+        renderResearch();
+      });
+    }
+    $("resLess").addEventListener("click", () => {
+      resDice--;
+      renderResearch();
+    });
+    $("resMore").addEventListener("click", () => {
+      resDice++;
+      renderResearch();
+    });
+  }
+  $("resRoll").addEventListener("click", () => {
+    if (resShowingResult) {
+      closeSheets();
+      return;
+    }
+    if (resTech && act({ kind: "research", tech: resTech, dice: resDice })) {
+      history = []; // dice are final
+      resShowingResult = true;
+      renderResearch();
+    }
+  });
+  $("resSkip").addEventListener("click", () => {
+    closeSheets();
+    act({ kind: "endStep" });
+  });
 
   // ---------- battle sheet ----------
   const battleEl = $("battle");
@@ -452,6 +535,7 @@ async function main() {
   primary.addEventListener("click", () => {
     const step = currentStep(def, state);
     if (step.delegate === "purchase") return openBuy();
+    if (step.delegate === "tech") return openResearch();
     if (step.delegate === "battle") {
       const battles = pendingBattles(rules, state, step.player!);
       if (battles.length) return openBattle(battles[0]);
@@ -505,6 +589,7 @@ async function main() {
     scrim.hidden = true;
     buy.hidden = true;
     $("battle").hidden = true;
+    $("research").hidden = true;
     $("menu").hidden = true;
   }
   scrim.addEventListener("click", closeSheets);
@@ -517,7 +602,7 @@ async function main() {
   function renderBuy() {
     const player = currentPlayer(def, state)!;
     const pus = state.resources[player].PUs ?? 0;
-    const options = rules.buyOptions(player);
+    const options = rules.buyOptions(player, state.techs?.[player]);
     const spent = options.reduce((a, o) => a + o.cost * (cart[o.rule] ?? 0), 0);
     const left = pus - spent;
     $("buyLeft").textContent = String(left);

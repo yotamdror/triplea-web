@@ -42,6 +42,10 @@ export interface GameState {
     blitzed: string[]; // conquered by blitzing through (can be moved through again)
     landings?: Record<string, string[]>; // territory -> sea zones troops landed from (for bombardment)
   };
+  /** Technologies each player has (TripleA techAttachment names, e.g. "jetPower"). */
+  techs: Record<string, string[]>;
+  /** The most recent research roll, for the research screen. */
+  lastResearch?: { player: string; tech: string; rolls: number[]; success: boolean; cost: number };
   /** Rounds fought so far in battles still going (territory -> round). */
   battleRounds: Record<string, number>;
   /** The most recent battle round, for the battle screen. */
@@ -78,6 +82,14 @@ export function initialState(mapId: string, game: GameDef, seed = 1): GameState 
     toPlace: {},
     turn: { conquered: [], produced: {}, placedFactories: [], blitzed: [] },
     battleRounds: {},
+    techs: Object.fromEntries(
+      game.players.map((p) => [
+        p.name,
+        Object.entries(game.attachments.find((a) => a.name === "techAttachment" && a.attachTo === p.name)?.options ?? {})
+          .filter(([, v]) => v === "true")
+          .map(([k]) => k),
+      ])
+    ),
     seed,
     log: [],
   };

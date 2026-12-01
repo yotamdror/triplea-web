@@ -204,3 +204,16 @@ html, body {
 .uchip.dim { opacity: .45; }
 .selRow { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 13.5px; color: var(--dim); }
 .linkBtn { font: inherit; font-size: 14px; font-weight: 650; color: var(--ink); background: none; border: 0; padding: 10px 4px; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Research sheet */
+.tech { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; font: inherit; color: var(--ink);
+  background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 7px; cursor: pointer; min-height: 52px; }
+.tech[aria-pressed="true"] { border-color: #fff; background: rgba(216, 38, 46, .28); }
+.tech:disabled { opacity: .45; cursor: default; }
+.tech .n { font-weight: 650; }
+.tech .e { grid-column: 1; font-size: 13px; color: var(--dim); }
+.tech .tag { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: 12px; font-weight: 700; color: var(--dim); }
+.tech .tag.own { color: #7fd99a; }
+.diceRow { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 4px; }
+.diceRow .stepper output { min-width: 40px; }
+.resNote { font-size: 13.5px; color: var(--dim); margin: 4px 0 8px; }

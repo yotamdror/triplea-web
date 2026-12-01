@@ -6,7 +6,7 @@ import type { GameDef, Step } from "../model/game";
 import type { GameState, Unit } from "./state";
 import { rulesFor, type Rules } from "./rules";
 import { assignTransports, canLandAt, destinations, domainOf } from "./movement";
-import { combatants, fightRound, pendingBattles } from "./battle";
+import { combatants, fightRound, pendingBattles, rollDie } from "./battle";
 
 export type Move =
   | { kind: "buy"; items: Record<string, number> } // production rule -> count
@@ -14,6 +14,7 @@ export type Move =
   | { kind: "move"; from: string; unitIds: number[]; to: string }
   | { kind: "fight"; territory: string } // one round
   | { kind: "retreat"; territory: string }
+  | { kind: "research"; tech: string; dice: number }
   | { kind: "endStep" };
 
 export class RuleError extends Error {}
@@ -39,7 +40,7 @@ export function applyMove(def: GameDef, state: GameState, move: Move): GameState
   switch (move.kind) {
     case "buy": {
       if (step.delegate !== "purchase") throw new RuleError("You can only buy in the Buy phase.");
-      const options = new Map(rules.buyOptions(player).map((o) => [o.rule, o]));
+      const options = new Map(rules.buyOptions(player, s.techs?.[player]).map((o) => [o.rule, o]));
       let cost = 0;
       const bought: Record<string, number> = {};
       for (const [rule, n] of Object.entries(move.items)) {
@@ -75,6 +76,24 @@ export function applyMove(def: GameDef, state: GameState, move: Move): GameState
       for (const [producer, n] of Object.entries(plan)) s.turn.produced[producer] = (s.turn.produced[producer] ?? 0) + n;
       if (rules.isFactory(move.unit)) s.turn.placedFactories.push(move.territory);
       return s;
+    }
+
+    case "research": {
+      // Revised model (TripleA TechnologyDelegate, WW2V2): pick one tech, buy dice; any 6 gets it.
+      if (step.delegate !== "tech") throw new RuleError("Research happens in the Research phase.");
+      const t = rules.techList.find((x) => x.id === move.tech);
+      if (!t || !t.available) throw new RuleError("That technology isn't available.");
+      if ((s.techs[player] ??= []).includes(t.id)) throw new RuleError(`You already have ${t.name.toLowerCase()}.`);
+      if (!Number.isInteger(move.dice) || move.dice < 1) throw new RuleError("Buy at least one die.");
+      const cost = move.dice * rules.techCost(player);
+      if (cost > (s.resources[player].PUs ?? 0)) throw new RuleError(`That costs ${cost} PUs.`);
+      s.resources[player].PUs -= cost;
+      const rolls = Array.from({ length: move.dice }, () => rollDie(s));
+      const success = rolls.includes(6);
+      if (success) s.techs[player].push(t.id);
+      s.lastResearch = { player, tech: t.id, rolls, success, cost };
+      s.log.push(success ? `${player} developed ${t.name.toLowerCase()}.` : `${player} spent ${cost} PUs on research without a breakthrough.`);
+      return advance(def, rules, s);
     }
 
     case "move": {
