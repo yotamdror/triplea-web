@@ -2,178 +2,42 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>TripleA Web</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="TripleA, the open-source WWII grand strategy game, running in your browser.">
-<meta name="theme-color" content="#2b2e30">
+<title>TripleA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d2124">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TripleA">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<style>
-/*
-VOICE: a game's boot screen — quiet, confident, then out of the way.
-IDEA: the TripleA launcher itself: grey steel panel, the toy soldier, one red action.
-PICTURE: the TripleA logo, large and centred, with the launch button under it.
-COLOUR and TYPE: TripleA's own gunmetal #3b3f42, off-white ink, TripleA red #d8262e; Inter.
-LAYOUT: one centred column; the Java display fills the whole screen once launched.
-*/
-:root{--bg:#2b2e30;--panel:#3b3f42;--ink:#e8e8e6;--dim:#a9adb0;--red:#d8262e;color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
-  font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
-#display{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#000}
-#boot{position:fixed;inset:0;z-index:10;display:grid;place-items:center;overflow-y:auto;
-  padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
-  background:radial-gradient(120% 90% at 50% 30%,var(--panel),var(--bg) 70%);transition:opacity .5s}
-#boot.gone{opacity:0;pointer-events:none}
-.card{width:min(520px,100%);text-align:center}
-.logo{width:clamp(150px,40vw,220px);height:auto;filter:drop-shadow(0 10px 18px rgba(0,0,0,.45))}
-h1{font-size:clamp(32px,7vw,46px);line-height:1.05;margin:8px 0 6px;letter-spacing:-.01em;text-wrap:balance}
-.lede{color:var(--dim);margin:0 auto 22px;max-width:44ch}
-button{font:600 17px/1 inherit;color:#fff;background:var(--red);border:0;border-radius:10px;
-  min-height:52px;padding:0 34px;cursor:pointer;box-shadow:0 6px 0 #8f1419,0 10px 22px rgba(0,0,0,.35)}
-button:active{transform:translateY(3px);box-shadow:0 3px 0 #8f1419}
-button:focus-visible{outline:3px solid #fff;outline-offset:3px}
-button[disabled]{opacity:.6;cursor:progress}
-.opts{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:16px 0 0;font-size:14px;color:var(--dim)}
-.opts label{display:inline-flex;align-items:center;gap:6px;min-height:44px}
-select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid #555a5e;border-radius:6px;padding:6px 8px}
-#status{min-height:1.5em;margin:18px 0 0;font-size:15px;color:var(--ink)}
-.bar{height:6px;border-radius:3px;background:#1f2224;overflow:hidden;margin:10px auto 0;width:min(320px,80%);visibility:hidden}
-.bar i{display:block;height:100%;width:30%;background:var(--red);border-radius:3px;animation:slide 1.4s ease-in-out infinite}
-.busy .bar{visibility:visible}
-@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
-@media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.5}}
-.notes{margin:26px auto 0;text-align:left;font-size:14px;color:var(--dim);max-width:46ch}
-.notes p{margin:0 0 8px}
-.notes b{color:var(--ink);font-weight:600}
-#ios{display:none}
-.foot{margin-top:18px;font-size:13px;color:#8a8f93}
-.foot a{color:var(--dim)}
-</style>
+  <script type="module" crossorigin src="./assets/index-CF6qH3uP.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dw69qFIy.css">
 </head>
 <body>
-<div id="display"></div>
+<canvas id="map" aria-label="Map"></canvas>
 
-<div id="boot">
-  <div class="card">
-    <img class="logo" src="icons/logo.png" alt="TripleA toy soldier logo" width="220" height="165">
-    <h1>TripleA</h1>
-    <p class="lede">The open-source World War II strategy game, running entirely in your browser. Play against the AI or hot-seat with friends.</p>
-
-    <button id="go" type="button">Launch TripleA</button>
-    <div class="opts">
-      <label for="jv">Java runtime
-        <select id="jv">
-          <option value="21" selected>21 (stable)</option>
-          <option value="25">25 (preview)</option>
-        </select>
-      </label>
+<header id="bar">
+  <div class="turn">
+    <img id="turnFlag" alt="" width="30" height="20">
+    <div>
+      <div id="turnName" class="strong">Loading…</div>
+      <div id="turnStep" class="dim"></div>
     </div>
-    <div class="bar" aria-hidden="true"><i></i></div>
-    <p id="status" role="status" aria-live="polite"></p>
-
-    <div class="notes">
-      <p><b>First launch takes a minute or two.</b> It downloads about 60 MB (the Java runtime plus the game). Later launches are faster.</p>
-      <p><b>Included maps:</b> World War II Classic, Revised and v3 (1941 and 1942). Your saved games stay in this browser.</p>
-      <p><b>Desktop-first.</b> The game uses mouse controls. It works best on a computer or an iPad held sideways.</p>
-      <p id="ios"><b>On iPhone or iPad:</b> tap Share, then <b>Add to Home Screen</b>. TripleA then opens full-screen like an app.</p>
-    </div>
-    <p class="foot">
-      <a href="https://github.com/triplea-game/triplea">TripleA</a> is GPL-3.0 open source. This port's
-      <a href="https://github.com/yotamdror/triplea-web">source and changes</a> are public too.
-      Built with <a href="https://cheerpj.com/">CheerpJ</a>.
-    </p>
   </div>
+  <div class="pus"><span id="turnPus">–</span><small>PUs</small></div>
+</header>
+
+<section id="sheet" aria-live="polite">
+  <button id="grab" type="button" aria-label="Expand details"><span></span></button>
+  <div id="sheetBody"></div>
+</section>
+
+<div id="loading">
+  <img src="logo.png" alt="" width="180" height="135">
+  <p id="loadMsg">Loading map…</p>
 </div>
 
-<script src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
-<script>
-{
-  const MAPS = ["world_war_ii_classic", "world_war_ii_revised", "world_war_ii_v3"];
-  const boot = document.getElementById("boot");
-  const go = document.getElementById("go");
-  const jv = document.getElementById("jv");
-  const status = document.getElementById("status");
-  const display = document.getElementById("display");
-  const say = (t) => { status.textContent = t; };
-
-  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const standalone = window.navigator.standalone === true ||
-    window.matchMedia("(display-mode: standalone)").matches;
-  if (isIOS && !standalone) document.getElementById("ios").style.display = "block";
-
-  try {
-    const saved = localStorage.getItem("triplea-web-java");
-    if (saved === "21" || saved === "25") jv.value = saved;
-  } catch (e) {}
-
-  // Web-server path of this page, e.g. "/triplea-web/". CheerpJ sees the server root as /app/.
-  const base = location.pathname.replace(/[^/]*$/, "");
-  const app = "/app" + base;
-
-  let failed = false;
-  async function launch() {
-    if (failed) { location.reload(); return; }
-    go.disabled = true;
-    jv.disabled = true;
-    boot.classList.add("busy");
-    const version = Number(jv.value);
-    try { localStorage.setItem("triplea-web-java", String(version)); } catch (e) {}
-
-    if (typeof cheerpjInit !== "function") {
-      say("Couldn't load the Java runtime. Check your connection and reload.");
-      boot.classList.remove("busy");
-      go.disabled = false; jv.disabled = false;
-      return;
-    }
-
-    try {
-      say("Starting Java " + version + "…");
-      await cheerpjInit({
-        version,
-        status: "none",
-        javaProperties: [
-          "triplea.web.maps=" + app + "maps",
-          "triplea.web.mapList=" + MAPS.join(","),
-        ],
-      });
-      cheerpjCreateDisplay(-1, -1, display);
-
-      // Hide the boot screen as soon as Java draws its first window.
-      const watcher = new MutationObserver(() => {
-        if (display.querySelector("canvas")) {
-          watcher.disconnect();
-          setTimeout(() => boot.classList.add("gone"), 400);
-        }
-      });
-      watcher.observe(display, { childList: true, subtree: true });
-
-      say("Loading the game… (first time: up to a couple of minutes)");
-      const code = await cheerpjRunMain(
-        "WebLauncher",
-        app + "weblauncher.jar:" + app + "triplea.jar"
-      );
-      say("TripleA closed (exit code " + code + "). Reload the page to play again.");
-      boot.classList.remove("gone", "busy");
-    } catch (err) {
-      console.error(err);
-      boot.classList.remove("gone", "busy");
-      say("Something went wrong starting the game: " + (err && err.message ? err.message : err) +
-        ". Pick the other Java runtime and tap Launch to reload.");
-      go.disabled = false; jv.disabled = false;
-      go.textContent = "Reload and launch";
-      failed = true;
-    }
-  }
-
-  go.addEventListener("click", launch);
-}
-</script>
 </body>
 </html>
