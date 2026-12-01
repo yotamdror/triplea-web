@@ -5,7 +5,7 @@
 import type { GameDef, Step } from "../model/game";
 import type { GameState, Unit } from "./state";
 import { rulesFor, type Rules } from "./rules";
-import { canLandAt, destinations, domainOf } from "./movement";
+import { assignTransports, canLandAt, destinations, domainOf } from "./movement";
 import { combatants, fightRound, pendingBattles } from "./battle";
 
 export type Move =
@@ -87,7 +87,20 @@ export function applyMove(def: GameDef, state: GameState, move: Move): GameState
       if (units.some((u) => u.owner !== player)) throw new RuleError("You can only move your own units.");
       const dest = destinations(rules, s, player, move.from, units, combat).find((d) => d.to === move.to);
       if (!dest) throw new RuleError(`Those units can't reach ${move.to}${combat ? "" : " outside combat"}.`);
-      s.units[move.from] = here.filter((u) => !ids.has(u.id));
+      // Ships carry their cargo; carriers carry planes that haven't moved this turn.
+      const passengers: Unit[] = [];
+      if (units.every((u) => rules.isSea(u.type))) {
+        const shipIds = new Set(units.map((u) => u.id));
+        passengers.push(...here.filter((u) => u.transportedBy !== undefined && shipIds.has(u.transportedBy)));
+        let deck = units.reduce((a, u) => a + rules.carrierCapacity(u.type), 0);
+        for (const p of here.filter((u) => u.owner === player && rules.isAir(u.type) && !u.moved && rules.carrierCost(u.type))) {
+          if (deck < rules.carrierCost(p.type)) break;
+          deck -= rules.carrierCost(p.type);
+          passengers.push(p);
+        }
+      }
+      const moving = new Set([...units, ...passengers].map((u) => u.id));
+      s.units[move.from] = here.filter((u) => !moving.has(u.id));
       // Blitzing through empty enemy land takes it on the way.
       for (const t of dest.route.slice(0, -1)) {
         if (!rules.territories.get(t)?.water && s.owners[t] && !rules.allied(s.owners[t], player)) {
@@ -95,12 +108,41 @@ export function applyMove(def: GameDef, state: GameState, move: Move): GameState
           s.turn.blitzed.push(t);
         }
       }
-      for (const u of units) {
-        u.moved = (u.moved ?? 0) + (dest.airRoute && rules.isAir(u.type) ? dest.airRoute.length : dest.route.length);
-        if (combat && dest.kind === "attack") u.cameFrom = dest.route.length > 1 ? dest.route[dest.route.length - 2] : move.from;
+      const unloading = units.every((u) => u.transportedBy !== undefined);
+      if (dest.kind === "load") {
+        const plan = assignTransports(rules, s, player, move.to, units)!;
+        for (const u of units) {
+          u.transportedBy = plan.get(u.id);
+          u.moved = rules.units.get(u.type)?.movement ?? 1; // boarding ends a land unit's own move
+        }
+      } else if (unloading) {
+        const phase = combat ? "combat" : "noncombat";
+        for (const t of here.filter((x) => units.some((u) => u.transportedBy === x.id))) {
+          t.unloadedTo = move.to;
+          t.unloadedInStep = phase;
+          t.moved = rules.units.get(t.type)?.movement ?? t.moved; // a transport stops once it unloads
+        }
+        for (const u of units) {
+          delete u.transportedBy;
+          u.unloaded = true;
+          u.moved = rules.units.get(u.type)?.movement ?? 1;
+          if (dest.kind !== "move") {
+            u.amphibious = true;
+            u.cameFrom = move.from;
+          }
+        }
+        if (dest.kind !== "move") {
+          const l = ((s.turn.landings ??= {})[move.to] ??= []);
+          if (!l.includes(move.from)) l.push(move.from);
+        }
+      } else {
+        for (const u of units) {
+          u.moved = (u.moved ?? 0) + (dest.airRoute && rules.isAir(u.type) ? dest.airRoute.length : dest.route.length);
+          if (combat && dest.kind === "attack") u.cameFrom = dest.route.length > 1 ? dest.route[dest.route.length - 2] : move.from;
+        }
       }
       const list = (s.units[move.to] ??= []);
-      list.push(...units);
+      list.push(...units, ...passengers);
       list.sort((a, b) => (rules.unitOrder.get(a.type) ?? 0) - (rules.unitOrder.get(b.type) ?? 0));
       if (dest.kind === "capture") conquer(rules, s, move.to, player);
       return s;
@@ -126,7 +168,9 @@ export function applyMove(def: GameDef, state: GameState, move: Move): GameState
     case "retreat": {
       if (step.delegate !== "battle") throw new RuleError("You can only retreat during a battle.");
       if (!s.battleRounds[move.territory]) throw new RuleError("Retreat after fighting at least one round.");
-      const { attackers } = combatants(rules, s, move.territory, player);
+      const { attackers: all } = combatants(rules, s, move.territory, player);
+      const attackers = all.filter((u) => !u.amphibious); // troops landed from the sea can't retreat
+      if (!attackers.length) throw new RuleError("Troops that landed from the sea can't retreat.");
       const back = mostCommon(attackers.filter((u) => !rules.isAir(u.type)).map((u) => u.cameFrom).filter(Boolean) as string[]);
       const ids = new Set(attackers.map((u) => u.id));
       s.units[move.territory] = (s.units[move.territory] ?? []).filter((u) => !ids.has(u.id));
@@ -135,7 +179,7 @@ export function applyMove(def: GameDef, state: GameState, move: Move): GameState
         if (!to) continue;
         (s.units[to] ??= []).push(u);
       }
-      delete s.battleRounds[move.territory];
+      if (attackers.length === all.length) delete s.battleRounds[move.territory];
       s.lastBattle = { territory: move.territory, round: 0, dice: [], attackerLost: [], defenderLost: [], damaged: [], result: "retreated" };
       s.log.push(`${player} retreated from ${move.territory}.`);
       return s;
@@ -182,12 +226,16 @@ function collectIncome(rules: Rules, s: GameState, player: string) {
     s.resources[player].PUs = (s.resources[player].PUs ?? 0) + add;
     s.log.push(`${player} collect ${add} PUs; they have ${s.resources[player].PUs}.`);
   }
-  s.turn = { conquered: [], produced: {}, placedFactories: [], blitzed: [] };
+  s.turn = { conquered: [], produced: {}, placedFactories: [], blitzed: [], landings: {} };
   for (const list of Object.values(s.units))
     for (const u of list) {
       delete u.moved;
       delete u.inCombat;
       delete u.cameFrom;
+      delete u.unloaded;
+      delete u.amphibious;
+      delete u.unloadedTo;
+      delete u.unloadedInStep;
     }
   delete s.lastBattle;
 }

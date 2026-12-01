@@ -42,7 +42,7 @@ const hitPoints = (r: Rules, t: string) => Number(opt(r, t).hitPoints ?? 1);
 const fights = (r: Rules, t: string) => !r.isConstruction(t) && !isAA(r, t);
 
 export function combatants(rules: Rules, s: GameState, territory: string, attacker: string) {
-  const all = s.units[territory] ?? [];
+  const all = (s.units[territory] ?? []).filter((u) => u.transportedBy === undefined); // cargo doesn't fight
   return {
     attackers: all.filter((u) => rules.allied(u.owner, attacker) && u.owner === attacker && fights(rules, u.type)),
     defenders: all.filter((u) => !rules.allied(u.owner, attacker) && fights(rules, u.type)),
@@ -97,6 +97,17 @@ export function fightRound(rules: Rules, s: GameState, territory: string, attack
     takeHits(rules, s, territory, a, dHits, { subHits: true, enemyHasDestroyer: hasDestroyer(d) }, report.attackerLost, report.damaged);
   }
 
+  // Shore bombardment (round 1 of a landing): battleships in the sea zones the troops
+  // came from, that haven't fought at sea this turn, fire once; their hits land with the general fire.
+  let bombardHits = 0;
+  if (round === 1 && (s.turn.landings?.[territory]?.length ?? 0) > 0 && attackers.some((u) => u.amphibious)) {
+    const ships = (s.turn.landings![territory] ?? []).flatMap((z) =>
+      (s.units[z] ?? []).filter((u) => u.owner === attacker && opt(rules, u.type).canBombard === "true" && !u.inCombat)
+    );
+    bombardHits = fire(rules, s, ships, ships, "attacker", "Bombardment", report);
+    for (const sh of ships) sh.inCombat = true;
+  }
+
   // General fire: everyone left who hasn't fired yet, both sides at once.
   {
     const { attackers: a, defenders: d } = live();
@@ -115,7 +126,7 @@ export function fightRound(rules: Rules, s: GameState, territory: string, attack
     // Casualties come off together: apply after all dice are rolled.
     takeHits(rules, s, territory, d, aAir, { airHits: true, enemyHasDestroyer: aDest }, report.defenderLost, report.damaged);
     takeHits(rules, s, territory, d, aSub, { subHits: true, enemyHasDestroyer: aDest }, report.defenderLost, report.damaged);
-    takeHits(rules, s, territory, d, aRest, { enemyHasDestroyer: aDest }, report.defenderLost, report.damaged);
+    takeHits(rules, s, territory, d, aRest + bombardHits, { enemyHasDestroyer: aDest }, report.defenderLost, report.damaged);
     takeHits(rules, s, territory, a, dAir, { airHits: true, enemyHasDestroyer: dDest }, report.attackerLost, report.damaged);
     takeHits(rules, s, territory, a, dSub, { subHits: true, enemyHasDestroyer: dDest }, report.attackerLost, report.damaged);
     takeHits(rules, s, territory, a, dRest, { enemyHasDestroyer: dDest }, report.attackerLost, report.damaged);
@@ -198,6 +209,8 @@ function takeHits(
 function remove(rules: Rules, s: GameState, territory: string, dead: Unit[], lost: string[]) {
   if (!dead.length) return;
   const ids = new Set(dead.map((u) => u.id));
+  // Cargo goes down with its transport.
+  for (const u of s.units[territory] ?? []) if (u.transportedBy !== undefined && ids.has(u.transportedBy)) { ids.add(u.id); lost.push(u.type); }
   s.units[territory] = (s.units[territory] ?? []).filter((u) => !ids.has(u.id));
   for (const u of dead) lost.push(u.type);
   void rules;

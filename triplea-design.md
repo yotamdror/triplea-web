@@ -59,6 +59,13 @@ Tracked on `docs/work/BOARD.md` under `foundations`.
 
 ## Decisions log
 
+- 2026-12-01: App Store: GPL code, TripleA's map files and art conflict with
+  Apple's store terms (VLC precedent). Stay a home-screen web app; an App
+  Store version would need the TripleA team's permission or our own map,
+  art and name.
+- 2026-12-01: Transports: tap troops, then a yellow sea zone to board; pick
+  the troops in the sea zone to land them. Ships and troops move separately.
+
 - 2026-12-01: Battles resolve a round per tap (or "To the end"), with a dice
   screen. Casualties are automatic for both sides for now: damage a
   battleship first, then cheapest first. Letting the attacker pick their own

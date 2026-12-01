@@ -11,6 +11,11 @@ export interface Unit {
   moved?: number; // movement used this turn
   inCombat?: boolean; // fought a battle this turn (land and sea units can't move again)
   cameFrom?: string; // where it attacked from this turn (for retreats)
+  transportedBy?: number; // id of the transport carrying this land unit
+  unloaded?: boolean; // came off a transport this turn (can't move again)
+  amphibious?: boolean; // landed from the sea into a battle (can't retreat)
+  unloadedTo?: string; // transports: where this transport unloaded this turn
+  unloadedInStep?: string; // transports: the step it unloaded in
 }
 
 export interface UnitStack {
@@ -35,6 +40,7 @@ export interface GameState {
     produced: Record<string, number>; // producer territory -> units placed from it (non-construction)
     placedFactories: string[]; // territories that got a new factory this turn
     blitzed: string[]; // conquered by blitzing through (can be moved through again)
+    landings?: Record<string, string[]>; // territory -> sea zones troops landed from (for bombardment)
   };
   /** Rounds fought so far in battles still going (territory -> round). */
   battleRounds: Record<string, number>;

@@ -47,7 +47,10 @@ async function main() {
     const player = currentPlayer(def, state);
     const combat = isCombatMove();
     return (state.units[t] ?? []).filter(
-      (u) => u.owner === player && movementLeft(rules, u) > 0 && destinations(rules, state, player!, t, [u], combat).length > 0
+      (u) =>
+        u.owner === player &&
+        (movementLeft(rules, u) > 0 || u.transportedBy !== undefined) &&
+        destinations(rules, state, player!, t, [u], combat).length > 0
     );
   }
   function refreshDests() {
@@ -131,7 +134,11 @@ async function main() {
       if (act({ kind: "move", from, unitIds: [...moveSel], to: t })) {
         clearMove();
         select(undefined);
-        toast(`Moved ${n} unit${n > 1 ? "s" : ""} to ${t}${dest.kind === "attack" ? " · battle there" : dest.kind === "capture" ? " · taken" : ""}`);
+        toast(
+          dest.kind === "load"
+            ? `Loaded ${n} unit${n > 1 ? "s" : ""} onto a transport`
+            : `Moved ${n} unit${n > 1 ? "s" : ""} to ${t}${dest.kind === "attack" ? " · battle there" : dest.kind === "capture" ? " · taken" : ""}`
+        );
         render();
       }
       return;
@@ -213,8 +220,8 @@ async function main() {
       case "move": {
         const combat = !/noncombat/i.test(step.name);
         if (moveSel.size) {
-          const attack = moveDests.filter((d) => d.kind !== "move").map((d) => d.to);
-          view.setHighlights(moveDests.filter((d) => d.kind === "move").map((d) => d.to), attack);
+          const attack = moveDests.filter((d) => d.kind === "attack" || d.kind === "capture").map((d) => d.to);
+          view.setHighlights(moveDests.filter((d) => d.kind === "move" || d.kind === "load").map((d) => d.to), attack);
           hint.innerHTML = moveDests.length
             ? `Tap where to send them${attack.length ? ` (<b>red</b> means attack)` : ""}.`
             : "These units can't move together. Pick fewer.";
@@ -317,20 +324,20 @@ async function main() {
     // Group movable units by type and movement left; a chip selects the whole group.
     const groups = new Map<string, typeof movable>();
     for (const u of movable) {
-      const k = `${u.type}|${movementLeft(rules, u)}`;
+      const k = u.transportedBy !== undefined ? `${u.type}|cargo` : `${u.type}|${movementLeft(rules, u)}`;
       groups.set(k, [...(groups.get(k) ?? []), u]);
     }
     const chips = [...groups.entries()]
       .map(([k, us]) => {
         const sel = us.filter((u) => moveSel.has(u.id)).length;
         const [type, left] = k.split("|");
-        return `<button class="uchip" type="button" data-k="${esc(k)}" aria-pressed="${sel > 0}" aria-label="${us.length} ${esc(unitName(type))}, ${left} moves left">
+        return `<button class="uchip" type="button" data-k="${esc(k)}" aria-pressed="${sel > 0}" aria-label="${us.length} ${esc(unitName(type))}, ${left === "cargo" ? "on a transport" : `${left} moves left`}">
           <img src="${pack.base}units/${encodeURIComponent(player)}/${encodeURIComponent(type)}.png" alt=""><b>${sel && sel < us.length ? `${sel}/` : ""}${us.length}</b></button>`;
       })
       .join("");
     cardBody.innerHTML = `
       <div class="cHead"><h2 class="cName">${esc(t)}</h2></div>
-      <div class="cMeta">Tap units to move. Tap a chip again to take one less.</div>
+      <div class="cMeta">${rules.territories.get(t)?.water && movable.some((u) => u.transportedBy !== undefined) ? "Ships and the troops they carry move separately: pick troops to land them." : "Tap units to move. Tap a chip again to take one less."}</div>
       <div class="cUnits">${chips}</div>
       <div class="selRow"><span>${moveSel.size ? `<b>${moveSel.size}</b> selected` : "Nothing selected"}</span>
         <button class="linkBtn" type="button" id="selAll">${moveSel.size === movable.length ? "Clear" : "Select all"}</button></div>`;
@@ -411,7 +418,8 @@ async function main() {
     $("battleBody").innerHTML = `<div class="bSides">${side(attackers, "att", player)}<div class="vs">vs</div>${side(defenders, "def", defOwner)}</div>${diceHtml}${result}`;
     const roll = $<HTMLButtonElement>("battleRoll");
     roll.textContent = over ? "Done" : rep ? "Next round" : "Roll";
-    $<HTMLButtonElement>("battleRetreat").hidden = over || !state.battleRounds[t];
+    // Troops landed from the sea can't retreat; hide Retreat if that's everyone.
+    $<HTMLButtonElement>("battleRetreat").hidden = over || !state.battleRounds[t] || attackers.every((u) => u.amphibious);
     $<HTMLButtonElement>("battleAuto").hidden = over;
   }
   function summary(types: string[]) {

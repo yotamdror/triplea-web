@@ -1,11 +1,11 @@
 // Movement rules (TripleA MoveValidator / AirMovementValidator, WW2V2 subset).
 // Covered: land, air and sea moves; blitz; capture of empty enemy land;
-// canals; air fuel to land; non-combat landing. Not yet: transports.
+// canals; air fuel to land; non-combat landing; transports (load, carry, unload).
 
 import type { GameState, Unit } from "./state";
 import type { Rules } from "./rules";
 
-export type MoveKind = "move" | "attack" | "capture";
+export type MoveKind = "move" | "attack" | "capture" | "load";
 
 export interface Destination {
   to: string;
@@ -18,6 +18,31 @@ type Domain = "land" | "air" | "sea";
 
 export function domainOf(rules: Rules, unit: string): Domain {
   return rules.isAir(unit) ? "air" : rules.isSea(unit) ? "sea" : "land";
+}
+
+const transportCost = (rules: Rules, type: string) => Number(rules.units.get(type)?.options.transportCost ?? 0);
+const transportCapacity = (rules: Rules, type: string) => Number(rules.units.get(type)?.options.transportCapacity ?? 0);
+
+/** Free space on a transport (TripleA transportCapacity minus the cargo's transportCost). */
+export function freeSpace(rules: Rules, s: GameState, zone: string, t: Unit): number {
+  const cargo = (s.units[zone] ?? []).filter((u) => u.transportedBy === t.id);
+  return transportCapacity(rules, t.type) - cargo.reduce((a, u) => a + transportCost(rules, u.type), 0);
+}
+
+/** Assigns `units` to `player`'s transports in `zone` (biggest first), or undefined if they don't fit. */
+export function assignTransports(rules: Rules, s: GameState, player: string, zone: string, units: Unit[]): Map<number, number> | undefined {
+  const transports = (s.units[zone] ?? []).filter((u) => u.owner === player && transportCapacity(rules, u.type) > 0 && !u.unloadedTo);
+  const space = new Map(transports.map((t) => [t.id, freeSpace(rules, s, zone, t)]));
+  const out = new Map<number, number>();
+  for (const u of [...units].sort((a, b) => transportCost(rules, b.type) - transportCost(rules, a.type))) {
+    const cost = transportCost(rules, u.type);
+    if (!cost) return undefined;
+    const t = transports.find((x) => (space.get(x.id) ?? 0) >= cost);
+    if (!t) return undefined;
+    space.set(t.id, space.get(t.id)! - cost);
+    out.set(u.id, t.id);
+  }
+  return out;
 }
 
 export function movementLeft(rules: Rules, u: Unit): number {
@@ -104,6 +129,35 @@ function bfsDistance(rules: Rules, from: string, max: number, pass: (t: string) 
  */
 export function destinations(rules: Rules, s: GameState, player: string, from: string, units: Unit[], combat: boolean): Destination[] {
   if (!units.length) return [];
+  if (units.some((u) => u.unloaded)) return [];
+
+  // Cargo on a transport: unload into one adjacent land territory (TripleA MoveValidator).
+  if (units.every((u) => u.transportedBy !== undefined)) {
+    if (!isWater(rules, from)) return [];
+    if (enemyUnitsIn(rules, s, from, player).length) return []; // clear the sea zone first
+    const here = s.units[from] ?? [];
+    const carriers = new Set(units.map((u) => u.transportedBy!));
+    const transports = here.filter((u) => carriers.has(u.id));
+    const phase = combat ? "combat" : "noncombat";
+    if (transports.some((t) => t.unloadedInStep && t.unloadedInStep !== phase)) return []; // unloaded in an earlier phase
+    const fixed = new Set(transports.map((t) => t.unloadedTo).filter(Boolean));
+    if (fixed.size > 1) return [];
+    const out: Destination[] = [];
+    for (const n of rules.neighbours.get(from) ?? []) {
+      if (isWater(rules, n) || isImpassable(rules, n)) continue;
+      if (fixed.size && !fixed.has(n)) continue; // each transport unloads into one territory a turn
+      if (isFriendlyLand(rules, s, n, player)) {
+        const enemies = enemyUnitsIn(rules, s, n, player, false);
+        if (!enemies.length) out.push({ to: n, kind: "move", route: [n] });
+        else if (combat) out.push({ to: n, kind: "attack", route: [n] });
+      } else if (combat && isEnemyLand(rules, s, n, player)) {
+        out.push({ to: n, kind: enemyUnitsIn(rules, s, n, player, false).length ? "attack" : "capture", route: [n] });
+      }
+    }
+    return out;
+  }
+  if (units.some((u) => u.transportedBy !== undefined)) return []; // don't mix cargo with other units
+
   const domains = new Set(units.map((u) => domainOf(rules, u.type)));
   // Land units and planes can move together: both must be able to reach the same place.
   if (domains.size === 2 && domains.has("land") && domains.has("air")) {
@@ -145,6 +199,14 @@ export function destinations(rules: Rules, s: GameState, player: string, from: s
     }
     frontier = next;
   }
+  // Land units next to the sea can board their own transports there.
+  if (domain === "land" && !isWater(rules, from)) {
+    for (const n of rules.neighbours.get(from) ?? []) {
+      if (!isWater(rules, n) || enemyUnitsIn(rules, s, n, player).length) continue;
+      if (assignTransports(rules, s, player, n, units)) out.set(n, { to: n, kind: "load", route: [n] });
+    }
+  }
+
   // Planes must keep enough fuel to land (TripleA AirMovementValidator).
   if (domain === "air") {
     for (const [to, dest] of out) {

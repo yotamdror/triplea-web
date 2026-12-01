@@ -6,7 +6,7 @@ Stages: ask, plan, build, fix, done, HOLD (same as RPS+ `docs/work/README.md`).
 
 | Item | Stage | Branch | Plan | Updated | Next step |
 |---|---|---|---|---|---|
-| phase1 | build 5/9 | `main` | [plan](../plans/2026-11-30-phase1-plan.md) | 2026-12-01 | Steps 3–5 live: buy, place, income; land/air/sea moves, blitz, canals, capture, liberation, capital plunder, plane fuel and landing; battles (AA, sub surprise strike, artillery, two-hit battleships, retreat) with a dice screen; 28 tests. Gaps: transports and amphibious assault, bombardment, strategic bombing, research, sub submerge, attacker picking own losses. Next: transports, then step 7 AI. |
+| phase1 | build 6/9 | `main` | [plan](../plans/2026-11-30-phase1-plan.md) | 2026-12-01 | Steps 3–5 plus transports live: load, carry, unload (one territory per transport, no move after), naval landings with shore bombardment and no retreat, carriers carry planes; 33 tests. Gaps: research, strategic bombing, sub submerge, attacker picking own losses. Next: research, then step 7 AI. |
 
 ## Done
 
