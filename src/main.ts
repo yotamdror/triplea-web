@@ -8,7 +8,7 @@ import { combatants, pendingBattles } from "./engine/battle";
 import { turnPhases } from "./ui/phases";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SAVE_KEY = "triplea-web/revised/v1";
+const SAVE_KEY = "triplea-web/revised/v2"; // bump when GameState changes shape
 
 const UNIT_NAMES: Record<string, string> = { aaGun: "AA gun", armour: "Armour", factory: "Industrial complex" };
 const unitName = (t: string) => {
