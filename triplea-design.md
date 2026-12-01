@@ -59,6 +59,12 @@ Tracked on `docs/work/BOARD.md` under `foundations`.
 
 ## Decisions log
 
+- 2026-12-01: Turn UI: phase chips, a one-line hint and Undo + one primary
+  action in the dock. Buying is a sheet with steppers; placing is pick a unit
+  in the tray, the map zooms to valid territories, tap to place one. Hot-seat
+  games show a pass-the-phone screen between nations. Research is skip-only
+  until tech is built.
+
 - 2026-12-01: Dropped the pull-up bottom sheet and the "Next to" list (owner:
   unclear purpose; the map already shows neighbours). Replaced with a phase
   bar plus a tap-to-open territory card.

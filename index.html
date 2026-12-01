@@ -25,7 +25,12 @@
       <div id="turnStep" class="dim"></div>
     </div>
   </div>
-  <div class="pus"><span id="turnPus">–</span><small>PUs</small></div>
+  <div class="barRight">
+    <div class="pus"><span id="turnPus">–</span><small>PUs</small></div>
+    <button id="menuBtn" class="iconBtn" type="button" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
+    </button>
+  </div>
 </header>
 
 <section id="card" hidden aria-live="polite">
@@ -35,7 +40,44 @@
   </button>
 </section>
 
-<nav id="phases" aria-label="Turn phases"><ol id="phaseList"></ol></nav>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<footer id="dock">
+  <div id="tray" hidden></div>
+  <ol id="phaseList" aria-label="Turn phases"></ol>
+  <p id="hint"></p>
+  <div class="actions">
+    <button id="undoBtn" class="btn ghost" type="button">Undo</button>
+    <button id="primaryBtn" class="btn primary" type="button">…</button>
+  </div>
+</footer>
+
+<div id="scrim" hidden></div>
+
+<section id="buy" class="sheet" role="dialog" aria-modal="true" aria-labelledby="buyTitle" hidden>
+  <header class="sheetHead">
+    <h2 id="buyTitle">Buy units</h2>
+    <div class="pus"><span id="buyLeft">0</span><small>PUs left</small></div>
+  </header>
+  <div id="buyList" class="sheetScroll"></div>
+  <div class="actions">
+    <button id="buyCancel" class="btn ghost" type="button">Back</button>
+    <button id="buyConfirm" class="btn primary" type="button">Buy</button>
+  </div>
+</section>
+
+<section id="menu" class="sheet" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+  <div class="sheetScroll" id="menuBody"></div>
+  <div class="actions"><button id="menuClose" class="btn ghost wide" type="button">Close</button></div>
+</section>
+
+<section id="handoff" hidden aria-live="assertive">
+  <img id="handoffFlag" alt="" width="96" height="64">
+  <h2 id="handoffTitle"></h2>
+  <p id="handoffSub"></p>
+  <ul id="handoffLog"></ul>
+  <button id="handoffGo" class="btn primary wide" type="button">Start turn</button>
+</section>
 
 <div id="loading">
   <img src="logo.png" alt="" width="180" height="135">

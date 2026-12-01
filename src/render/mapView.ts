@@ -3,12 +3,14 @@
 // Render reads state; it never writes it.
 
 import type { MapPack, Point } from "../model/game";
-import type { GameState } from "../engine/state";
+import { stacksOf, type GameState } from "../engine/state";
 
 export interface MapViewOptions {
   onSelect: (territory: string | undefined) => void;
   /** Screen-space insets the map should keep clear (top bar, bottom sheet). */
   insets: () => { top: number; bottom: number };
+  /** Return false while quick repeated taps mean something else (e.g. placing units). */
+  doubleTapZoom?: () => boolean;
 }
 
 interface Camera {
@@ -30,6 +32,7 @@ export class MapView {
   private h = 0;
   private dirty = true;
   private selected: string | undefined;
+  private highlights = new Set<string>();
   private paths = new Map<string, Path2D>();
   private bounds = new Map<string, [number, number, number, number]>();
   private landFirst: string[] = [];
@@ -100,6 +103,12 @@ export class MapView {
     this.dirty = true;
   }
 
+  /** Territories to mark as valid targets (e.g. where the chosen unit can be placed). */
+  setHighlights(list: Iterable<string>) {
+    this.highlights = new Set(list);
+    this.dirty = true;
+  }
+
   select(t: string | undefined) {
     this.selected = t;
     this.dirty = true;
@@ -113,6 +122,46 @@ export class MapView {
     const s = scale ?? Math.max(this.cam.s, this.minScale() * 1.8);
     const visH = this.h - ins.top - ins.bottom;
     this.animateTo({ s, x: c[0] - this.w / 2 / s, y: c[1] - (ins.top + visH / 2) / s });
+  }
+
+  /** Animates so all the given territories are in view between the top bar and `bottomPx`. */
+  fitTo(list: string[], bottomPx: number) {
+    if (!list.length) return;
+    const { width: W, wrapX } = this.pack.geo;
+    // Use the first territory as the anchor and unwrap the others towards it (shortest way round).
+    const b0 = this.bounds.get(list[0]);
+    if (!b0) return;
+    const ax = (b0[0] + b0[2]) / 2;
+    let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const t of list) {
+      const b = this.bounds.get(t);
+      if (!b) continue;
+      let shift = 0;
+      if (wrapX) {
+        const cx = (b[0] + b[2]) / 2;
+        if (cx - ax > W / 2) shift = -W;
+        else if (ax - cx > W / 2) shift = W;
+      }
+      minX = Math.min(minX, b[0] + shift); maxX = Math.max(maxX, b[2] + shift);
+      minY = Math.min(minY, b[1]); maxY = Math.max(maxY, b[3]);
+    }
+    const top = this.opts.insets().top + 16;
+    const visW = this.w - 32, visH = this.h - bottomPx - top - 8;
+    const pad = 40;
+    const fit = Math.min(visW / (maxX - minX + pad * 2), visH / (maxY - minY + pad * 2));
+    const s = Math.min(Math.max(fit, this.minScale()), 1.1);
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+    this.animateTo({ s, x: cx - this.w / 2 / s, y: cy - (top + visH / 2) / s }, 380);
+  }
+
+  /** Where a territory's centre is on screen (CSS px), e.g. for tests. */
+  screenPointOf(t: string): [number, number] | undefined {
+    const c = this.pack.geo.centers[t];
+    if (!c) return undefined;
+    const { width: W, wrapX } = this.pack.geo;
+    let dx = c[0] - this.cam.x;
+    if (wrapX) dx = ((dx % W) + W) % W;
+    return [dx * this.cam.s, (c[1] - this.cam.y) * this.cam.s];
   }
 
   /** Pans just enough to keep a territory's centre clear of the given bottom overlay. */
@@ -198,6 +247,22 @@ export class MapView {
     const viewL = cam.x - ox - 60, viewR = cam.x - ox + this.w / cam.s + 60;
     const viewT = cam.y - 60, viewB = cam.y + this.h / cam.s + 60;
 
+    // Valid targets: a light wash and a bright edge.
+    if (this.highlights.size) {
+      ctx.save();
+      ctx.lineJoin = "round";
+      for (const t of this.highlights) {
+        const p = this.paths.get(t);
+        if (!p) continue;
+        ctx.fillStyle = "rgba(255, 236, 140, 0.28)";
+        ctx.fill(p);
+        ctx.strokeStyle = "#ffe36e";
+        ctx.lineWidth = 3.5 / cam.s;
+        ctx.stroke(p);
+      }
+      ctx.restore();
+    }
+
     // Selection outline.
     if (this.selected) {
       const p = this.paths.get(this.selected);
@@ -219,12 +284,12 @@ export class MapView {
     ctx.font = `700 ${fontPx}px -apple-system, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    for (const [t, stacks] of Object.entries(this.state.units)) {
+    for (const [t, units] of Object.entries(this.state.units)) {
       const b = this.bounds.get(t);
       if (!b || b[2] < viewL || b[0] > viewR || b[3] < viewT || b[1] > viewB) continue;
       const spots = geo.place[t] ?? (geo.centers[t] ? [geo.centers[t]] : []);
       if (!spots.length) continue;
-      stacks.forEach((st, i) => {
+      stacksOf(units).forEach((st, i) => {
         const spot = spots[i] ?? overflowSpot(spots, i);
         const img = this.unitImages.get(`${st.owner}/${st.type}`);
         if (img) ctx.drawImage(img, spot[0], spot[1], UNIT_PX, UNIT_PX);
@@ -405,7 +470,10 @@ export class MapView {
 
     if (!g.moved && performance.now() - g.startT < 500) {
       const now = performance.now();
-      const isDouble = now - this.lastTap.t < DOUBLE_TAP_MS && Math.hypot(p.x - this.lastTap.x, p.y - this.lastTap.y) < 30;
+      const isDouble =
+        (this.opts.doubleTapZoom?.() ?? true) &&
+        now - this.lastTap.t < DOUBLE_TAP_MS &&
+        Math.hypot(p.x - this.lastTap.x, p.y - this.lastTap.y) < 30;
       this.lastTap = { t: isDouble ? 0 : now, x: p.x, y: p.y };
       if (isDouble) {
         const target = this.cam.s < this.minScale() * 2.2 ? this.cam.s * 2.2 : this.minScale();

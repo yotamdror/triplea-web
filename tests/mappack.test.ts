@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import type { GameDef, Geo } from "../src/model/game";
 import { territoryInfo, unitStats } from "../src/model/game";
-import { initialState, income } from "../src/engine/state";
+import { initialState, income, stacksOf } from "../src/engine/state";
 
 const game: GameDef = JSON.parse(fs.readFileSync("public/maps/revised/game.json", "utf8"));
 const geo: Geo = JSON.parse(fs.readFileSync("public/maps/revised/geo.json", "utf8"));
@@ -42,7 +42,7 @@ describe("WWII Revised map pack", () => {
     expect(st.resources.Russians.PUs).toBe(24);
     expect(st.resources.Germans.PUs).toBe(40);
     expect(st.owners["Germany"]).toBe("Germans");
-    expect(st.units["Karelia S.S.R."]).toContainEqual({ type: "infantry", owner: "Russians", count: 3 });
+    expect(stacksOf(st.units["Karelia S.S.R."])).toContainEqual({ type: "infantry", owner: "Russians", count: 3 });
     expect(game.steps[st.stepIndex].name).toBe("russianTech");
     const info = territoryInfo(game);
     expect(info.get("Germany")).toMatchObject({ production: 10, capitalOf: "Germans", victoryCity: true });
