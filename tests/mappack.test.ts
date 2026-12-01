@@ -51,3 +51,13 @@ describe("WWII Revised map pack", () => {
     expect(["Russians", "Germans", "British", "Japanese", "Americans"].map((p) => income(st, p, prod))).toEqual([24, 40, 30, 30, 42]);
   });
 });
+
+import { turnPhases } from "../src/ui/phases";
+describe("phase bar", () => {
+  it("groups a Revised turn into its phases", () => {
+    const st = initialState("revised", game);
+    const { list, current } = turnPhases(game, st.stepIndex);
+    expect(list.map((p) => p.label)).toEqual(["Research", "Buy", "Attack", "Battles", "Move", "Place"]);
+    expect(current).toBe(0);
+  });
+});

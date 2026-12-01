@@ -32,7 +32,11 @@ and expand it.
 
 ## Platform
 
-- Portrait iPhone first: map on top, actions in a bottom panel.
+- Portrait iPhone first. The map fills the screen. A slim turn bar on top
+  (nation, round, PUs); a phase bar at the bottom in thumb reach (Research,
+  Buy, Attack, Battles, Move, Place) that will carry the turn's main action
+  button. Tapping a territory opens a small card above the phase bar (owner,
+  value, unit chips; tap a chip for its stats). No persistent info panel.
 - TypeScript + Vite + Vitest, as in `smite`. Backend: Cloudflare Worker + D1,
   as in RPS+.
 - Art: each map's own TripleA artwork and TripleA's unit images (default).
@@ -54,6 +58,10 @@ Beatable. TripleA's stronger AI may be ported later.
 Tracked on `docs/work/BOARD.md` under `foundations`.
 
 ## Decisions log
+
+- 2026-12-01: Dropped the pull-up bottom sheet and the "Next to" list (owner:
+  unclear purpose; the map already shows neighbours). Replaced with a phase
+  bar plus a tap-to-open territory card.
 
 - 2026-11-30: Backend Cloudflare Worker + D1 (owner: "you choose"). Same
   tooling as RPS+, and a Worker can run the TypeScript engine to validate moves.

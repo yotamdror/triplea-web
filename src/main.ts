@@ -1,6 +1,7 @@
 import { loadMapPack, territoryInfo, unitStats, type MapPack } from "./model/game";
-import { initialState, income, type GameState } from "./engine/state";
+import { initialState, type GameState } from "./engine/state";
 import { MapView } from "./render/mapView";
+import { turnPhases } from "./ui/phases";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -9,7 +10,10 @@ const UNIT_NAMES: Record<string, string> = {
   armour: "Armour",
   factory: "Industrial complex",
 };
-const unitName = (t: string) => UNIT_NAMES[t] ?? t.replace(/([a-z])([A-Z])/g, "$1 $2");
+const unitName = (t: string) => {
+  const n = UNIT_NAMES[t] ?? t.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return n.charAt(0).toUpperCase() + n.slice(1);
+};
 
 async function main() {
   const msg = $("loadMsg");
@@ -24,133 +28,103 @@ async function main() {
   const state = initialState(pack.id, pack.game);
   const info = territoryInfo(pack.game);
   const stats = unitStats(pack.game);
-  const neighbours = new Map<string, string[]>();
-  for (const [a, b] of pack.game.connections) {
-    (neighbours.get(a) ?? neighbours.set(a, []).get(a)!).push(b);
-    (neighbours.get(b) ?? neighbours.set(b, []).get(b)!).push(a);
-  }
 
   const bar = $("bar");
-  const sheet = $("sheet");
-  const body = $("sheetBody");
-
-  const view = new MapView($("map") as HTMLCanvasElement, pack, baseImage, reliefImage, unitImages, state, {
-    insets: () => ({ top: bar.offsetHeight, bottom: collapsedSheetHeight() }),
-    onSelect: (t) => showTerritory(t),
-  });
-
-  function collapsedSheetHeight() {
-    const was = sheet.classList.contains("open");
-    if (!was) return sheet.offsetHeight;
-    sheet.classList.remove("open");
-    const h = sheet.offsetHeight;
-    sheet.classList.add("open");
-    return h;
-  }
+  const phases = $("phases");
+  const card = $("card");
+  const cardBody = $("cardBody");
 
   renderTurn(pack, state);
-  showTerritory(undefined);
+  const syncPhaseHeight = () => document.documentElement.style.setProperty("--phase-h", phases.offsetHeight + "px");
+  syncPhaseHeight();
+  new ResizeObserver(syncPhaseHeight).observe(phases);
 
-  // Bottom sheet: tap the handle to open/close, or swipe it.
-  const grab = $("grab");
-  let grabY: number | null = null;
-  grab.addEventListener("pointerdown", (e) => {
-    grabY = e.clientY;
-    grab.setPointerCapture(e.pointerId);
-  });
-  grab.addEventListener("pointerup", (e) => {
-    if (grabY === null) return;
-    const dy = e.clientY - grabY;
-    grabY = null;
-    if (Math.abs(dy) < 8) sheet.classList.toggle("open");
-    else sheet.classList.toggle("open", dy < 0);
-    grab.setAttribute("aria-label", sheet.classList.contains("open") ? "Collapse details" : "Expand details");
+  let selected: string | undefined;
+  const view = new MapView($("map") as HTMLCanvasElement, pack, baseImage, reliefImage, unitImages, state, {
+    insets: () => ({ top: bar.offsetHeight, bottom: phases.offsetHeight }),
+    // Tapping the selected territory again closes its card.
+    onSelect: (t) => select(t === selected ? undefined : t),
   });
 
-  function showTerritory(t: string | undefined) {
+  function select(t: string | undefined) {
+    selected = t;
+    view.select(t);
     if (!t) {
-      const p = currentPlayer(pack, state);
-      body.innerHTML = `
-        <p class="hint"><b>Tap a territory</b> for its units. Pinch or double-tap to zoom.</p>
-        ${p ? `<p class="hint">${esc(p)} income: <b>${income(state, p, (x) => info.get(x)?.production ?? 0)} PUs</b> a turn.</p>` : ""}`;
+      card.hidden = true;
       return;
     }
+    renderCard(t);
+    card.hidden = false;
+    // Keep the territory visible above the card.
+    requestAnimationFrame(() => view.reveal(t, card.offsetHeight + phases.offsetHeight + 16));
+  }
+
+  function renderCard(t: string) {
     const ti = info.get(t)!;
     const owner = state.owners[t];
     const stacks = state.units[t] ?? [];
-    const flag = (p: string) => `${pack.base}flags/${encodeURIComponent(p)}_small.png`;
-    const ownerLine = ti.water
+    const flag = owner && !ti.water ? `<img src="${pack.base}flags/${encodeURIComponent(owner)}_small.png" alt="">` : "";
+    const meta = ti.water
       ? "Sea zone"
-      : owner
-        ? `<img src="${flag(owner)}" alt="">${esc(owner)}${pack.game.alliances[owner] ? ` · ${esc(pack.game.alliances[owner])}` : ""}`
-        : "Neutral";
+      : ti.impassable
+        ? "Neutral · impassable"
+        : [owner ? esc(owner) : "Neutral", `<b>${ti.production} PUs</b>`, ti.capitalOf ? "capital" : "", ti.victoryCity ? "victory city" : ""]
+            .filter(Boolean)
+            .join(" · ");
 
-    const badges: string[] = [];
-    if (ti.capitalOf) badges.push(`<span class="badge cap">${esc(ti.capitalOf)} capital</span>`);
-    if (ti.victoryCity) badges.push(`<span class="badge">Victory city</span>`);
-    if (ti.impassable) badges.push(`<span class="badge">Impassable</span>`);
-    if (ti.originalOwner && owner && ti.originalOwner !== owner) badges.push(`<span class="badge">Originally ${esc(ti.originalOwner)}</span>`);
-
-    const rows = stacks
-      .map((s) => {
-        const st = stats.get(s.type);
-        const line = st ? `Attack ${st.attack} · Defence ${st.defense} · Move ${st.movement}${st.cost ? ` · ${st.cost} PUs` : ""}` : "";
-        return `<div class="urow">
+    const chips = stacks
+      .map(
+        (s, i) => `<button class="uchip" type="button" data-i="${i}" aria-pressed="false"
+          aria-label="${s.count} ${esc(unitName(s.type))}, ${esc(s.owner)}">
           <img src="${pack.base}units/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.type)}.png" alt="">
-          <div><div class="n">${esc(unitName(s.type))}</div><div class="s">${esc(s.owner)} · ${esc(line)}</div></div>
-          <div class="c">${s.count}</div></div>`;
-      })
+          <b>${s.count}</b></button>`
+      )
       .join("");
 
-    const near = (neighbours.get(t) ?? [])
-      .slice()
-      .sort()
-      .map((n) => {
-        const o = state.owners[n];
-        const ni = info.get(n);
-        const dot = ni?.water ? "#2f6d96" : ni?.impassable ? pack.geo.colors.Impassable ?? "#d8ba7c" : (pack.geo.colors[o ?? "Neutral"] ?? "#888");
-        return `<button class="chip" type="button" data-t="${esc(n)}"><i style="background:${dot}"></i>${esc(n)}</button>`;
-      })
-      .join("");
+    cardBody.innerHTML = `
+      <div class="cHead">${flag}<h2 class="cName">${esc(t)}</h2></div>
+      <div class="cMeta">${meta}</div>
+      ${chips ? `<div class="cUnits">${chips}</div><div class="uStat" id="uStat">Tap a unit for its stats.</div>` : `<div class="cEmpty">No units.</div>`}`;
 
-    body.innerHTML = `
-      <div class="tHead">
-        <div><h2 class="tName">${esc(t)}</h2><div class="tOwner">${ownerLine}</div></div>
-        ${ti.water ? "" : `<div class="worth">${ti.production}<small>PUs</small></div>`}
-      </div>
-      ${badges.length ? `<div class="badges">${badges.join("")}</div>` : ""}
-      <div class="unitsTitle">Units</div>
-      ${rows || `<p class="empty">No units here.</p>`}
-      <div class="unitsTitle">Next to</div>
-      <div class="near">${near}</div>`;
-    body.scrollTop = 0;
-    for (const b of body.querySelectorAll<HTMLButtonElement>(".chip")) {
+    const statEl = cardBody.querySelector<HTMLElement>("#uStat");
+    for (const b of cardBody.querySelectorAll<HTMLButtonElement>(".uchip")) {
       b.addEventListener("click", () => {
-        const n = b.dataset.t!;
-        view.select(n);
-        view.focus(n);
-        showTerritory(n);
+        const s = stacks[Number(b.dataset.i)];
+        const st = stats.get(s.type);
+        for (const o of cardBody.querySelectorAll(".uchip")) o.setAttribute("aria-pressed", String(o === b));
+        if (statEl && st) {
+          statEl.innerHTML = `<b>${esc(unitName(s.type))}</b> · attack ${st.attack} · defence ${st.defense} · move ${st.movement}${st.cost ? ` · ${st.cost} PUs` : ""}`;
+        }
       });
     }
   }
 
-  $("loading").classList.add("gone");
-}
+  // Close: the button, or a downward swipe on the card.
+  $("cardClose").addEventListener("click", () => select(undefined));
+  let swipeY: number | null = null;
+  card.addEventListener("pointerdown", (e) => (swipeY = e.clientY));
+  card.addEventListener("pointerup", (e) => {
+    if (swipeY !== null && e.clientY - swipeY > 40) select(undefined);
+    swipeY = null;
+  });
 
-function currentPlayer(pack: MapPack, state: GameState) {
-  return pack.game.steps[state.stepIndex]?.player;
+  $("loading").classList.add("gone");
 }
 
 function renderTurn(pack: MapPack, state: GameState) {
   const step = pack.game.steps[state.stepIndex];
   const player = step?.player;
-  const what = step?.display ?? pack.game.delegates[step?.delegate ?? ""]?.display ?? step?.name ?? "";
   $("turnName").textContent = player ? `${player} · Round ${state.round}` : `Round ${state.round}`;
-  $("turnStep").textContent = what;
+  $("turnStep").textContent = player && pack.game.alliances[player] ? pack.game.alliances[player] : "";
   const flag = $<HTMLImageElement>("turnFlag");
   if (player) flag.src = `${pack.base}flags/${encodeURIComponent(player)}.png`;
   flag.style.visibility = player ? "visible" : "hidden";
   $("turnPus").textContent = player ? String(state.resources[player]?.PUs ?? 0) : "–";
+
+  const { list, current } = turnPhases(pack.game, state.stepIndex);
+  $("phaseList").innerHTML = list
+    .map((p, i) => `<li class="${i < current ? "done" : i === current ? "now" : ""}"${i === current ? ' aria-current="step"' : ""}>${p.label}</li>`)
+    .join("");
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -171,7 +145,7 @@ async function loadUnitImages(pack: MapPack) {
         try {
           out.set(`${p.name}/${u}`, await loadImage(`${pack.base}units/${encodeURIComponent(p.name)}/${encodeURIComponent(u)}.png`));
         } catch {
-          /* missing art: the stack still shows in the sheet */
+          /* missing art: the card still lists the stack */
         }
       })
     )

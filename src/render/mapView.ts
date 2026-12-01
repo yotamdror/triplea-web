@@ -115,6 +115,23 @@ export class MapView {
     this.animateTo({ s, x: c[0] - this.w / 2 / s, y: c[1] - (ins.top + visH / 2) / s });
   }
 
+  /** Pans just enough to keep a territory's centre clear of the given bottom overlay. */
+  reveal(t: string, bottomPx: number) {
+    const c = this.pack.geo.centers[t];
+    if (!c) return;
+    const { width: W, wrapX } = this.pack.geo;
+    const top = this.opts.insets().top + 12;
+    const bottom = this.h - bottomPx;
+    let dxMap = c[0] - this.cam.x;
+    if (wrapX) dxMap = ((dxMap % W) + W) % W;
+    const sx = dxMap * this.cam.s;
+    const sy = (c[1] - this.cam.y) * this.cam.s;
+    if (sy >= top && sy <= bottom && sx >= 12 && sx <= this.w - 12) return;
+    const targetY = sy < top || sy > bottom ? c[1] - (top + (bottom - top) / 2) / this.cam.s : this.cam.y;
+    const targetX = sx < 12 || sx > this.w - 12 ? c[0] - this.w / 2 / this.cam.s : this.cam.x;
+    this.animateTo({ s: this.cam.s, x: targetX, y: targetY });
+  }
+
   // ---------- drawing ----------
 
   private paintBoard() {
